@@ -63,7 +63,7 @@ function PolytopalGridTopology(topo::UnstructuredGridTopology{Dc}) where Dc
   polys, ctypes = get_polytopes(topo), get_cell_type(topo)
   cell_polys = expand_cell_data(polys,ctypes)
   vertex_coords = get_vertex_coordinates(topo)
-  polytopes, cell_nodes = generate_polytopes(
+  polytopes, cell_nodes, _ = generate_polytopes(
     cell_polys,get_faces(topo,Dc,0),vertex_coords
   )
   PolytopalGridTopology(vertex_coords,cell_nodes,polytopes)
@@ -75,7 +75,9 @@ The main idea is that there is a permutation of the local vertex/face numbering
 between ExtrusionPolytopes and GeneralPolytopes. 
 
 In 3D, this is not too bad: Vertex numbering is kept the same, so we can deduce 
-the face numbering permutation from the vertex numbering permutation.
+the face numbering permutation from the vertex numbering permutation. Negatively oriented
+cells are flipped (`flip_orientation`: every face cycle reversed), which keeps the vertices
+but changes the local face numbering.
 
 In 2D, things are quite more involved... Vertices can potentially undergo two separate 
 permutations: First, a permutation that makes them a cyclic graph. Second, a possible 
@@ -97,21 +99,6 @@ function oriented_cell_nodes(
   return Table(data,ptrs)
 end
 
-function oriented_cell_nodes(
-  cell_polys::AbstractArray{<:Polytope{2}}, cell_nodes::Table{T}, node_coordinates::AbstractVector{<:Point{2}}
-) where T
-  ptrs = cell_nodes.ptrs
-  data = zeros(T, length(cell_nodes.data))
-  for cell in 1:length(cell_nodes)
-    poly  = cell_polys[cell]
-    nodes = dataview(cell_nodes,cell)
-    pos   = _polytope_is_positive(poly, view(node_coordinates,nodes))
-    perm  = _polytope_node_reindex(poly, pos)
-    data[ptrs[cell]:ptrs[cell+1]-1] .= nodes[perm]
-  end
-  return Table(data,ptrs)
-end
-
 # Face reindexing between standard and general polytopes
 function _polytope_node_reindex(p::Polytope{D}, positive::Bool) where D
   (D == 3) && return collect(1:num_vertices(p))
@@ -128,16 +115,12 @@ function _polytope_node_reindex(p::Polytope{D}, positive::Bool) where D
   return perm
 end
 
-function _polytope_is_positive(p::Polytope, coords)
-  perm = _polytope_node_reindex(p, true)
-  return is_positive_node_orientation(view(coords, perm))
-end
-
 function _polytope_face_reindex(p::Polytope{D}, d::Integer, positive::Bool) where D
   n2o_node = _polytope_node_reindex(p, positive)
   iszero(d) && return n2o_node
 
   q = GeneralPolytope{D}(p)
+  positive || ReferenceFEs.flip_orientation!(q)
   old_f2n = get_faces(p,d,0)
   new_f2n = get_faces(q,d,0)
 
@@ -153,7 +136,7 @@ function _polytope_face_reindex(p::Polytope{D}, d::Integer, positive::Bool) wher
 end
 
 function _get_face_reindex(
-  new_topo::PolytopalGridTopology, old_topo::UnstructuredGridTopology, d::Integer
+  new_topo::PolytopalGridTopology, old_topo::UnstructuredGridTopology, d::Integer, cell_to_pos
 )
   D = num_cell_dims(old_topo)
   cell_to_ctype = get_cell_type(old_topo)
@@ -163,10 +146,6 @@ function _get_face_reindex(
     neg = _polytope_face_reindex(poly, d, false)
     return [neg, pos]
   end
-
-  cell_to_coords = get_cell_coordinates(old_topo)
-  cell_polys = expand_cell_data(ctype_to_poly, cell_to_ctype)
-  cell_to_pos = lazy_map(_polytope_is_positive, cell_polys, cell_to_coords)
 
   old_c2f = get_faces(old_topo, D, d)
   new_c2f = get_faces(new_topo, D, d)
@@ -190,20 +169,20 @@ function _get_face_reindex(
 end
 
 function generate_polytopes(
-  cell_polys::AbstractArray{<:Polytope{2}},cell_nodes,node_coordinates
-)
-  o_cell_nodes = oriented_cell_nodes(cell_polys,cell_nodes,node_coordinates)
-  cell_coordinates = lazy_map(Broadcasting(Reindex(node_coordinates)),o_cell_nodes)
-  polytopes = map(Polygon,cell_coordinates)
-  return polytopes, o_cell_nodes
-end
-
-function generate_polytopes(
-  cell_polys::AbstractArray{<:Polytope{3}},cell_nodes,node_coordinates
-)
-  cell_coordinates = lazy_map(Broadcasting(Reindex(node_coordinates)),cell_nodes)
-  polytopes = map(Polyhedron,cell_polys,cell_coordinates)
-  return polytopes, cell_nodes
+  cell_polys::AbstractArray{<:Polytope{D}},cell_nodes::Table,node_coordinates
+) where D
+  ptrs = cell_nodes.ptrs
+  data = similar(cell_nodes.data)
+  cell_is_positive = Vector{Bool}(undef,length(cell_nodes))
+  polytopes = map(1:length(cell_nodes)) do cell
+    p, nodes = cell_polys[cell], dataview(cell_nodes,cell)
+    q = GeneralPolytope{D}(p,node_coordinates[nodes])
+    pos = ReferenceFEs.compute_orientation(q)
+    cell_is_positive[cell] = pos
+    data[ptrs[cell]:ptrs[cell+1]-1] .= view(nodes,_polytope_node_reindex(p,pos))
+    pos ? q : ReferenceFEs.flip_orientation!(q)
+  end
+  return polytopes, Table(data,ptrs), cell_is_positive
 end
 
 function compute_reffaces(::Type{Polytope{0}}, g::PolytopalGridTopology{Dc}) where Dc
@@ -337,7 +316,7 @@ end
 function PolytopalGrid(grid::Grid{Dc}) where Dc
   node_coordinates = collect1d(get_node_coordinates(grid))
   cell_polys = expand_cell_data(get_polytopes(grid),get_cell_type(grid))
-  polytopes, cell_node_ids = generate_polytopes(
+  polytopes, cell_node_ids, _ = generate_polytopes(
     cell_polys,Table(get_cell_node_ids(grid)),node_coordinates
   )
   PolytopalGrid(node_coordinates,cell_node_ids,polytopes)
@@ -435,10 +414,21 @@ end
 
 function PolytopalDiscreteModel(model::DiscreteModel)
   D = num_cell_dims(model)
-  grid = PolytopalGrid(get_grid(model))
-  topo = PolytopalGridTopology(get_grid_topology(model))
+  old_grid, old_topo = get_grid(model), get_grid_topology(model)
+  cell_polys = expand_cell_data(get_polytopes(old_topo),get_cell_type(old_topo))
+  vertex_coords = get_vertex_coordinates(old_topo)
+  polytopes, cell_vertices, cell_is_positive = generate_polytopes(
+    cell_polys,get_faces(old_topo,D,0),vertex_coords
+  )
+  topo = PolytopalGridTopology(vertex_coords,cell_vertices,polytopes)
+  if get_node_coordinates(old_grid) == get_vertex_coordinates(old_topo) &&
+     get_cell_node_ids(old_grid) == get_faces(old_topo,D,0)
+    grid = PolytopalGrid(topo)
+  else
+    grid = PolytopalGrid(old_grid)
+  end
   d_to_dface_to_parent_dface = [
-    _get_face_reindex(topo,get_grid_topology(model),d) for d in 0:D
+    _get_face_reindex(topo,old_topo,d,cell_is_positive) for d in 0:D
   ]
   labels = restrict(get_face_labeling(model),d_to_dface_to_parent_dface)
   return PolytopalDiscreteModel(grid,topo,labels)
@@ -507,25 +497,17 @@ function orient_nodes_positive(v::AbstractVector{<:Point};keepfirst=false)
   return perm
 end
 
-function is_positive_node_orientation(v::AbstractVector{<:Point})
-  nv = length(v)
-  c = mean(v)
-  _angle(a,b) = atan(a[1]*b[2] - a[2]*b[1], dot(a,b))
-  for i in eachindex(v)
-    v1, v2 = v[i], v[mod(i,nv) + 1]
-    if _angle(v1 - c, v2 - c) < 0
-      return false
-    end
-  end
-  return true
-end
-
 """
     voronoi(model::DiscreteModel) -> PolytopalDiscreteModel
     voronoi(topo::GridTopology) -> PolytopalGridTopology
 
-Given a mesh, computes it's associated Voronoi mesh. 
-NOTE: Only working in 2D.
+Given a mesh, computes its associated dual (Voronoi-type) mesh, with one cell per vertex
+of the original mesh.
+
+- 2D: centroid dual. The cell of an interior vertex is the polygon joining the centroids of
+  the cells around it; boundary cells are closed with the boundary edge midpoints and the
+  vertex itself.
+- 3D: median (barycentric) dual, see [`voronoi(::GridTopology{3})`](@ref).
 """
 function voronoi(model::DiscreteModel)
   new_topo = voronoi(get_grid_topology(model))
@@ -598,6 +580,103 @@ function voronoi(topo::GridTopology{Dc}) where Dc
   end
 
   return PolytopalGridTopology(new_node_coords,new_c2n,polytopes)
+end
+
+"""
+    voronoi(topo::GridTopology{3}) -> PolytopalGridTopology
+
+Median (barycentric) dual of a 3D mesh. With `φ_v` the P1 hat functions, the dual cell of
+the vertex `v` is
+
+    D_v = { x ∈ Ω : φ_v(x) ≥ φ_w(x) for all vertices w },
+
+i.e. the union of the simplices `(x_v, x_e, x_f, x_c)` of the barycentric subdivision that
+contain `v` (`x_e, x_f, x_c` barycentres of an edge `e ∋ v`, a face `f ⊃ e` and a cell `c ⊃ f`).
+The vertices of `D_v` are the barycentres of the cells, faces and edges containing `v`, plus
+`v` itself if it lies on the boundary. Its faces are the quadrilaterals
+
+- `(x_e, x_f, x_c, x_f′)` for each edge `e = vw` and cell `c ⊃ e`, where `f`, `f′` are the two
+  faces of `c` containing `e`: the part of `c` where `φ_v = φ_w ≥ φ_u`, shared with `D_w`;
+- `(x_v, x_e, x_F, x_e′)` for each boundary face `F ∋ v`, where `e`, `e′` are the two edges
+  of `F` containing `v`.
+
+The construction is purely combinatorial and works for any polyhedral mesh. The faces are
+planar for tetrahedra (the first kind lies on the plane `λ_v = λ_w`) and parallelepipeds.
+The 2D analogue of the centroid dual (dual faces spanned by the cell centroids around an
+edge) is not used, since its faces are not planar in 3D.
+"""
+function voronoi(topo::GridTopology{3})
+  X = get_vertex_coordinates(topo)
+  n_cells, n_faces, n_edges = num_faces(topo,3), num_faces(topo,2), num_faces(topo,1)
+  v2c, v2f, v2e = get_faces(topo,0,3), get_faces(topo,0,2), get_faces(topo,0,1)
+  e2v, e2f, e2c = get_faces(topo,1,0), get_faces(topo,1,2), get_faces(topo,1,3)
+  f2e, f2c = get_faces(topo,2,1), get_faces(topo,2,3)
+  is_bvertex = get_isboundary_face(topo,0)
+  is_bface = get_isboundary_face(topo,2)
+  bvertices = findall(is_bvertex)
+
+  # Dual vertices: barycentres of the cells, faces and edges, then the boundary vertices
+  barycentres(d) = map(mean, lazy_map(Broadcasting(Reindex(X)), get_faces(topo,d,0)))
+  dual_X = vcat(barycentres(3), barycentres(2), barycentres(1), X[bvertices])
+  cell_id(c) = Int32(c)
+  face_id(f) = Int32(n_cells + f)
+  edge_id(e) = Int32(n_cells + n_faces + e)
+  bvertex_id = find_inverse_index_map(bvertices, num_faces(topo,0)) .+ Int32(n_cells + n_faces + n_edges)
+
+  # Dual cell of v → dual vertices: the barycentres of all the faces of the mesh containing v
+  n_dual_cells = num_faces(topo,0)
+  dual_c2v = map(1:n_dual_cells) do v
+    ids = vcat(cell_id.(dataview(v2c,v)), face_id.(dataview(v2f,v)), edge_id.(dataview(v2e,v)))
+    is_bvertex[v] ? push!(ids, bvertex_id[v]) : ids
+  end |> Table
+
+  # Dual cell → polyhedron, built from its outward-oriented quadrilateral faces
+  Tp = eltype(eltype(dual_X))
+  polytopes = Vector{GeneralPolytope{3,3,Tp,Nothing}}(undef, n_dual_cells)
+  global_to_local = zeros(Int32, length(dual_X))
+  quads = Vector{Int32}[]
+  for v in 1:n_dual_cells
+    dual_vertices = dataview(dual_c2v,v)
+    coords = dual_X[dual_vertices]
+    global_to_local[dual_vertices] .= 1:length(dual_vertices)
+    lid(i) = global_to_local[i]
+    empty!(quads)
+    # Interior faces: one per pair (e,c), with e = vw ∋ v, c ⊃ e. Outward = towards w.
+    for e in dataview(v2e,v)
+      w = sum(dataview(e2v,e)) - v
+      for c in dataview(e2c,e)
+        f1, f2 = _find_pair(f -> c ∈ dataview(f2c,f), dataview(e2f,e))
+        quad = lid.((edge_id(e), face_id(f1), cell_id(c), face_id(f2)))
+        push!(quads, _orient_quad(quad, coords, X[w] - X[v]))
+      end
+    end
+    # Boundary faces: one per boundary face F ∋ v. Outward = away from the cell owning F.
+    for F in dataview(v2f,v)
+      is_bface[F] || continue
+      e1, e2 = _find_pair(e -> v ∈ dataview(e2v,e), dataview(f2e,F))
+      quad = lid.((bvertex_id[v], edge_id(e1), face_id(F), edge_id(e2)))
+      c = only(dataview(f2c,F))
+      push!(quads, _orient_quad(quad, coords, dual_X[face_id(F)] - dual_X[cell_id(c)]))
+    end
+    polytopes[v], _ = ReferenceFEs.polyhedron_from_faces(coords, quads)
+  end
+
+  return PolytopalGridTopology(dual_X, dual_c2v, polytopes)
+end
+
+# The two entries of `list` that satisfy `pred` (an edge lies on exactly two faces of a
+# cell, and a vertex on exactly two edges of a face).
+function _find_pair(pred, list)
+  i = findfirst(pred, list)
+  j = findnext(pred, list, i+1)
+  return list[i], list[j]
+end
+
+# Orient the (planar) quadrilateral `quad` so that its normal points along `dir`
+function _orient_quad(quad, X, dir)
+  x1, x2, x3, x4 = map(i -> X[i], quad)
+  n = cross(x3 - x1, x4 - x2)
+  return collect(Int32, ifelse(dot(n, dir) > 0, quad, reverse(quad)))
 end
 
 ############################################################################################
