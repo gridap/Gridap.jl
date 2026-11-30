@@ -72,6 +72,10 @@ ptopo_rest, _ = Geometry.restrict(ptopo,collect(1:4))
 @test all(c -> c ∈ [1,2,3,4], Geometry.get_patch_cells(ptopo_view).data)
 @test map(length, Geometry.get_patch_cells(ptopo_view)) == map(length, Geometry.get_patch_cells(ptopo_rest))
 ptopo_rest, _ = Geometry.restrict(ptopo,collect(1:4);remove_empty_patches=true)
+patch_roots = ptopo_rest.metadata.patch_roots
+@test length(patch_roots) == num_patches(ptopo_rest) == 10
+@test all(>(0), patch_roots)
+@test map(sort, Geometry.get_patch_cells(ptopo_rest)) == map(sort, get_faces(ptopo_rest.topo,0,2)[patch_roots])
 
 Ωp = PatchTriangulation(model,ptopo)
 Γp = PatchBoundaryTriangulation(model,ptopo)
@@ -87,6 +91,21 @@ ptopo_view = view(ptopo,collect(1:4))
 Λp2 = PatchSkeletonTriangulation(model,ptopo_view)
 @test Λp1.trian.plus.trian.tface_to_mface == Λp2.trian.plus.trian.tface_to_mface
 @test Geometry.get_patch_faces(Λp1) == Geometry.get_patch_faces(Λp2)
+
+# Filtering patches: the stars of the interior vertices
+
+patch_cells = Geometry.get_patch_cells(ptopo)
+patch_nodes = Geometry.get_patch_faces(ptopo,0)
+patches = findall(cells -> length(cells) == 4, patch_cells)
+ptopo_filter = filter(cells -> length(cells) == 4, ptopo)
+@test num_patches(ptopo_filter) == length(patches) == 9
+@test Geometry.get_patch_cells(ptopo_filter) == patch_cells[patches]
+@test Geometry.get_patch_faces(ptopo_filter,0) == patch_nodes[patches]
+@test Geometry.get_patch_faces(ptopo_filter,1) == Geometry.get_patch_faces(ptopo,1)[patches]
+@test ptopo_filter.metadata.patch_roots == ptopo.metadata.patch_roots[patches]
+Ωp = PatchTriangulation(model,ptopo_filter)
+Geometry.test_triangulation(Ωp)
+@test num_patches(filter(cells -> false, ptopo)) == 0
 
 # Interface patch topology
 

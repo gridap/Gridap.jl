@@ -553,7 +553,7 @@ function restrict(
     )
     patch_roots = parent_rface_to_rface[ptopo.metadata.patch_roots]
     if remove_empty_patches
-      patch_roots = filter!(iszero, patch_roots)
+      patch_roots = filter!(!iszero, patch_roots)
     end
     metadata = StarPatchMetadata(root_dim, patch_roots)
   else
@@ -564,6 +564,39 @@ function restrict(
     restricted_topo, d_to_patch_to_dfaces, metadata
   )
   return new_ptopo, d_to_dface_to_parent_dface
+end
+
+"""
+    filter(f, ptopo::PatchTopology) -> PatchTopology
+
+The patches of `ptopo` whose cells satisfy `f(cells)`, with `cells` the row of the patch in
+`get_patch_cells(ptopo)`, in their original order and on the same underlying topology. The
+patch face tables already computed are kept for the selected patches. The roots of star patch
+metadata are selected too; any other metadata is dropped.
+"""
+function Base.filter(f, ptopo::PatchTopology)
+  patch_cells = get_patch_cells(ptopo)
+  patches = findall(p -> f(dataview(patch_cells,p)), 1:num_patches(ptopo))
+
+  D = num_cell_dims(ptopo)
+  d_to_patch_to_dfaces = Vector{Table{Int32,Vector{Int32},Vector{Int32}}}(undef,D+1)
+  for d in 0:D
+    if isassigned(ptopo.d_to_patch_to_dfaces,d+1)
+      d_to_patch_to_dfaces[d+1] = ptopo.d_to_patch_to_dfaces[d+1][patches]
+    end
+  end
+  metadata = filter_patch_metadata(ptopo.metadata,patches)
+  return PatchTopology(ptopo.topo,d_to_patch_to_dfaces,metadata)
+end
+
+filter_patch_metadata(metadata,patches) = nothing
+
+function filter_patch_metadata(m::StarPatchMetadata,patches)
+  StarPatchMetadata(m.root_dim,m.patch_roots[patches])
+end
+
+function filter_patch_metadata(m::MacroStarPatchMetadata,patches)
+  MacroStarPatchMetadata(m.macro_topo,m.root_dim,m.patch_roots[patches])
 end
 
 function extend_patches_by_single_layer(ptopo::PatchTopology{Dc}) where Dc
