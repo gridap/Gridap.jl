@@ -880,30 +880,28 @@ function _signed_sum(terms)
 end
 
 """
-    cross(a::VectorValue{3}, b::VectorValue{3}) -> VectorValue{3}
-    cross(a::VectorValue{2}, b::VectorValue{2}) -> scalar
-    cross(a::MultiValue, b::MultiValue) -> MultiValue
+    cross(u::VectorValue{3}, v::VectorValue{3}) -> VectorValue{3}
+    cross(u::VectorValue{2}, v::VectorValue{2}) -> scalar
+    cross(a::MultiValue, b::MultiValue) -> Full rank tensor
     a × b
 
-Cross product of 2D and 3D vectors, and its generalisation to 3D tensors, the
-tensor cross product of de Boer (1982), see Bonet, Gil and Ortigosa (2015),
-[doi:10.1016/j.cma.2014.10.002](https://doi.org/10.1016/j.cma.2014.10.002),
-Appendix. With `ε` the Levi-Civita symbol and implicit summation:
+Cross product of 2D and 3D vectors, or the de Boer (1982) generalisation to
+other 3D tensors.
 
+With `ε` the Levi-Civita symbol and implicit summation:
 - `(u × v)[i] = ε[i,j,k] u[j] v[k]`,
 - `(v × A)[i,j] = ε[i,k,l] v[k] A[l,j]`, i.e. `(v × A)·w = v × (A·w)`,
 - `(A × v)[i,j] = ε[j,k,l] A[i,k] v[l]`, i.e. `(A × v)·w = A·(v × w)`,
 - `(A × B)[i,j] = ε[i,k,l] ε[j,m,n] A[k,m] B[l,n]`,
 - `(v × T)[i,J...] = ε[i,k,l] v[k] T[l,J...]`,
 - `(A × T)[i,j,K...] = ε[i,k,l] ε[j,m,n] A[k,m] T[l,n,K...]`,
+where `u`, `v` are vectors, `A`, `B` second order tensors, and `T` a
+higher order tensor. For `T × v` and `T × A`, cross applies to the last indices of `T`.
 
-where `u` and `v` are vectors, `A`, `B` are second order tensors and `T` is a
-high order tensor; `T × v` and `T × A` cross the last indices of `T` likewise.
-The product is commutative between second order tensors,
-`A × B = B × A`, and e.g. `cof(A) = (A × A)/2` and `(A × A) ⊙ A = 6det(A)`.
+The product verifies `A × B = B × A`, `cof(A) = (A × A)/2` and `(A × A) ⊙ A = 6det(A)`.
 
-The result of a tensor cross product is a full tensor (`TensorValue` or
-`HighOrderTensorValue`), whatever the symmetries of the operands.
+Reference: appendix of Bonet, Gil and Ortigosa (2015),
+[doi:10.1016/j.cma.2014.10.002](https://doi.org/10.1016/j.cma.2014.10.002)
 """
 @generated function cross(a::MultiValue{Sa}, b::MultiValue{Sb}) where {Sa,Sb}
   sa, sb = Tuple(Sa.parameters), Tuple(Sb.parameters)
