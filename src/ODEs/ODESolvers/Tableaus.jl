@@ -320,6 +320,7 @@ const available_tableaus = [
   :EXRK_Ralston_4_4,
   :EXRK_SSP_4_3,
   :EXRK_BogackiShampine_4_3,
+  :EXRK_Tsitouras_7_5,
   :SDIRK_Euler_1_1,
   :SDIRK_Midpoint_1_2,
   :DIRK_CrankNicolson_2_2,
@@ -339,6 +340,11 @@ const available_tableaus = [
   :SDIRK_Norsett_3_4,
   :DIRK_LobattoIIIC_3_4,
   :SDIRK_4_3,
+  :SDIRK_KennedyCarpenter_4_3,
+  :SDIRK_KennedyCarpenter_5_3,
+  :SDIRK_KennedyCarpenter_7_4,
+  :SDIRK_KennedyCarpenter_7_5,
+  :SDIRK_KennedyCarpenter_8_5,
 ]
 
 """
