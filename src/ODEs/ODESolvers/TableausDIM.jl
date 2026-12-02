@@ -234,8 +234,8 @@ M.E. Hosea, L.F. Shampine, Analysis and implementation of TR-BDF2 (1996).
 struct DIRK_TRX_3_2 <: TableauName end
 
 function ButcherTableau(::DIRK_TRX_3_2, ::Type{T}=Float64) where {T<:Real}
-  a = 1 / 4
-  b = 1 / 2
+  a = 1 // 4
+  b = 1 // 2
   matrix = T[
     0 0 0
     a a 0
@@ -245,9 +245,9 @@ function ButcherTableau(::DIRK_TRX_3_2, ::Type{T}=Float64) where {T<:Real}
   order = 2
   tableau = GenericTableau(matrix, weights, order)
 
-  c = 1 / 6
-  d = 2 / 3
-  emb_weights = [c, d, c]
+  c = 1 // 6
+  d = 2 // 3
+  emb_weights = T[c, d, c]
   emb_order = 3
   EmbeddedTableau(tableau, emb_weights, emb_order)
 end
