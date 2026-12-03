@@ -145,11 +145,13 @@ end
 function _compute_local_solves(k::LocalOperator,u::CellField)
   v = is_test_fe_basis(u) ? as_trial_fe_basis(u) : u
   cell_coeffs = lazy_map(k.local_map,k.weakform(v))
-  cell_coeffs = _move_patch_coeffs(k.trian_out,k.trian_coeffs,cell_coeffs)
+  # Collect before moving: moving reindexes the coefficients onto the cells of `trian_out`, and a
+  # `Reindex` of a `LazyArray` is pushed into its arguments, so collecting afterwards would redo
+  # the local solve (and its assembly) of a patch once per cell of `trian_out` in it.
   if k.collect_coefficients
     cell_coeffs = Arrays.lazy_collect(cell_coeffs)
   end
-  return cell_coeffs
+  return _move_patch_coeffs(k.trian_out,k.trian_coeffs,cell_coeffs)
 end
 
 function _split_local_solves(
@@ -160,11 +162,13 @@ function _split_local_solves(
 
   C = testitem(cell_coeffs)
   if C isa AbstractArray
+    cell_coeffs = _restrict_local_solves(space_out,trian_out,cell_coeffs)
     return lazy_map(linear_combination,cell_coeffs,cell_basis)
   elseif C isa VectorBlock
     nrows = length(C)
     @check row <= nrows
     coeffs = lazy_map(Base.Fix2(Arrays.unsafe_getindex,row), cell_coeffs)
+    coeffs = _restrict_local_solves(space_out,trian_out,coeffs)
     return lazy_map(linear_combination, coeffs, cell_basis)
   elseif C isa MatrixBlock
     nrows, ncols = size(C)
@@ -172,12 +176,26 @@ function _split_local_solves(
     return map(1:ncols) do col
       I = CartesianIndex(row, col)
       coeffs = lazy_map(Base.Fix2(Arrays.unsafe_getindex,I), cell_coeffs)
+      coeffs = _restrict_local_solves(space_out,trian_out,coeffs)
       lazy_map(linear_combination, coeffs, cell_basis)
     end
   else
     @unreachable
   end
 end
+
+# The local solves give, on each cell of `trian_out`, the coefficients of all the dofs of
+# `space_out` in its patch. When a patch has several cells of `trian_out` (e.g. a space on the
+# faces of the patch), each cell only keeps the rows of its own dofs.
+_restrict_local_solves(space_out, trian_out, cell_coeffs) = cell_coeffs
+
+function _restrict_local_solves(space_out, trian_out::PatchTriangulation, cell_coeffs)
+  cell_to_pdofs = generate_pface_to_pdofs(space_out,trian_out)
+  return lazy_map(_restrict_rows,cell_coeffs,cell_to_pdofs)
+end
+
+_restrict_rows(C::AbstractVector,rows) = C[rows]
+_restrict_rows(C::AbstractMatrix,rows) = C[rows,:]
 
 function _move_patch_coeffs(trian_out, trian_coeffs, patch_to_coeffs)
   @check trian_out === trian_coeffs
