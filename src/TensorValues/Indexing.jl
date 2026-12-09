@@ -194,6 +194,7 @@ data_index(::Type{<:VectorValue},i) = i
 data_index(::Type{<:TensorValue{D}},i,j) where D = _2d_tensor_linear_index(D,i,j)
 data_index(::Type{<:AbstractSymTensorValue{D}},i,j) where D = _2d_sym_tensor_linear_index(D,i,j)
 data_index(::Type{<:ThirdOrderTensorValue{D1,D2}},i,j,k) where {D1,D2} = _3d_tensor_linear_index(D1,D2,i,j,k)
+data_index(::Type{<:FourthOrderTensorValue{D1,D2,D3}},i,j,k,l) where {D1,D2,D3} = _4d_tensor_linear_index(D1,D2,D3,i,j,k,l)
 data_index(::Type{<:SymFourthOrderTensorValue{D}},i,j,k,l) where D = _4d_sym_tensor_linear_index(D,i,j,k,l)
 
 _symmetric_index_gaps(i::Integer) = i*(i-1)÷2
@@ -202,6 +203,8 @@ _skew_symmetric_index_gaps(i::Integer) = i*(i+1)÷2
 _2d_tensor_linear_index(D,i,j) = ((j-1)*D)+i
 
 _3d_tensor_linear_index(D1,D2,i,j,k) = (k-1)*D1*D2+(j-1)*D1+i
+
+_4d_tensor_linear_index(D1,D2,D3,i,j,k,l) = (l-1)*D1*D2*D3+(k-1)*D1*D2+(j-1)*D1+i
 
 function _2d_sym_tensor_linear_index(D,i,j)
   _j,_i = minmax(i,j)
