@@ -62,6 +62,7 @@ export SkewSymTensorValue
 export QTensorValue
 export SymFourthOrderTensorValue
 export ThirdOrderTensorValue
+export FourthOrderTensorValue
 export HighOrderTensorValue
 
 export inner, outer, meas
@@ -155,6 +156,8 @@ include("SymFourthOrderTensorValueTypes.jl")
 include("HighOrderTensorValueTypes.jl")
 
 include("ThirdOrderTensorValueTypes.jl")
+
+include("FourthOrderTensorValueTypes.jl")
 
 include("ExteriorFormValues.jl")
 
