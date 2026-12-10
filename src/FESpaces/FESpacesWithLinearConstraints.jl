@@ -362,7 +362,7 @@ function get_cell_constraints(f::FESpaceWithLinearConstraints)
   )
   k = LinearConstraintsMap(
     DOF_to_msDOF, f.sDOF_to_mdofs, f.sDOF_to_coeffs,
-    length(f.mDOF_to_dof), num_free_dofs(f), num_free_dofs(f.space)
+    length(f.mDOF_to_dof), num_free_dofs(f), f.n_free_unconstrained
   )
   cell_to_mat = get_cell_constraints(f.space)
   return lazy_map(k,get_cell_dof_ids(f),get_cell_dof_ids(f.space),cell_to_mat)
