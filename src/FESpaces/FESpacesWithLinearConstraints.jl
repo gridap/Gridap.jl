@@ -993,11 +993,12 @@ function close_slave_constraint_tables(
 
   # Exact pre-dedup/strip output size: single forward pass in topo order.
   n_data = 0
-  ub     = zeros(Int, n_slaves)
+  ub     = zeros(Int, n_slaves) # For each slave how many free it depends on
   for i in 1:n_slaves
     s = order[i]
     for d in dataview(sDOF_to_dofs, s)
       t = dof_to_sDOF[_dof_to_DOF(d, n_fdofs)]
+      # t == 0 means it's not a slave
       ub[i] += (t != 0) ? ub[order_rev[t]] : 1
     end
     n_data += ub[i]
@@ -1016,6 +1017,7 @@ function close_slave_constraint_tables(
     rd = dataview(sDOF_to_dofs, s)
     rc = dataview(sDOF_to_coeffs, s)
 
+    # Does sDOF depend on another sDOF?
     any_sub = any(dof_to_sDOF[_dof_to_DOF(d, n_fdofs)] != 0 for d in rd)
 
     if any_sub
