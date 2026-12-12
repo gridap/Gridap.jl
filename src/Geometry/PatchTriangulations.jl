@@ -1,26 +1,28 @@
 
 """
-    struct PatchTopology{Dc,Dp} <: GridapType
-      topo :: GridTopology{Dc,Dp}
+    struct PatchTopology{Dc,Dp,M,T<:GridTopology{Dc,Dp}} <: GridapType
+      topo :: T
       d_to_patch_to_dfaces :: Vector{Table{Int32,Vector{Int32},Vector{Int32}}}
+      metadata :: M
     end
 
 # Fields: 
 
 - `topo`: Underlying grid topology
 - `d_to_patch_to_dfaces`: For each dimension `d`, a table mapping each patch to it's d-faces.
+- `metadata`: Optional metadata associated with the patch topology.
 """
-struct PatchTopology{Dc,Dp,A} <: GridapType
-  topo :: GridTopology{Dc,Dp}
+struct PatchTopology{Dc,Dp,M,T<:GridTopology{Dc,Dp}} <: GridapType
+  topo :: T
   d_to_patch_to_dfaces :: Vector{Table{Int32,Vector{Int32},Vector{Int32}}}
-  metadata :: A
+  metadata :: M
   function PatchTopology(
     topo::GridTopology{Dc,Dp},
     d_to_patch_to_dfaces::Vector{Table{Int32,Vector{Int32},Vector{Int32}}},
-    metadata=nothing
+    metadata = nothing
   ) where {Dc,Dp}
-    A = typeof(metadata)
-    new{Dc,Dp,A}(topo,d_to_patch_to_dfaces,metadata)
+    M, T = typeof(metadata), typeof(topo)
+    new{Dc,Dp,M,T}(topo,d_to_patch_to_dfaces,metadata)
   end
 end
 
@@ -35,13 +37,23 @@ struct StarPatchMetadata
   patch_roots :: Vector{Int32}
 end
 
+"""
+    PatchTopology(model::DiscreteModel; labels, tags)
+    PatchTopology(ReferenceFE{Df},model::DiscreteModel; labels, tags)
+    PatchTopology(ReferenceFE{Dc},ReferenceFE{Df},model::DiscreteModel; labels, tags)
+
+Patches of `Dc`-dimensional faces of `model` around each of its `Df`-dimensional faces,
+with `Df <= Dc`. The topology of the patches is `GridTopology(Polytope{Dc},topo)`.
+
+Defaults to `Dc = Df = num_cell_dims(model)`.
+"""
 function PatchTopology(
-  ::Type{ReferenceFE{Df}},model::DiscreteModel;
+  ::Type{ReferenceFE{Dc}},::Type{ReferenceFE{Df}},model::DiscreteModel;
   labels = get_face_labeling(model), tags = nothing
-) where Df
-  Dc = num_cell_dims(model)
-  topo = get_grid_topology(model)
-  patch_cells = get_faces(topo,Df,Dc)
+) where {Dc,Df}
+  @check Df <= Dc <= num_cell_dims(model)
+  topo = GridTopology(Polytope{Dc},get_grid_topology(model))
+  patch_cells = Table(get_faces(topo,Df,Dc))
   patch_roots = collect(Int32,1:num_faces(topo,Df))
   if !isnothing(tags)
     patches = findall(get_face_mask(labels,tags,Df))
@@ -52,9 +64,56 @@ function PatchTopology(
   PatchTopology(topo,patch_cells,metadata)
 end
 
+function PatchTopology(
+  ::Type{ReferenceFE{Df}},model::DiscreteModel; kwargs...
+) where Df
+  Dc = num_cell_dims(model)
+  PatchTopology(ReferenceFE{Dc},ReferenceFE{Df},model;kwargs...)
+end
+
 function PatchTopology(model::DiscreteModel;kwargs...)
-  D = num_cell_dims(model)
-  PatchTopology(ReferenceFE{D},model;kwargs...)
+  Df = num_cell_dims(model)
+  PatchTopology(ReferenceFE{Df},model;kwargs...)
+end
+
+struct MacroStarPatchMetadata{A<:MacroGridTopology}
+  macro_topo :: A
+  root_dim :: Int8
+  patch_roots :: Vector{Int32}
+end
+
+"""
+    PatchTopology(mt::MacroGridTopology; patch_roots)
+    PatchTopology(ReferenceFE{Df},mt::MacroGridTopology; patch_roots)
+    PatchTopology(ReferenceFE{Dc},ReferenceFE{Df},mt::MacroGridTopology; patch_roots)
+
+Patches of the fine `Dc`-faces of the coarse `Dc`-faces around each coarse `Df`-face of `mt`
+(or only those in `patch_roots`), with `Df <= Dc`.
+
+Defaults to `Dc = Df = num_cell_dims(mt)`.
+"""
+function PatchTopology(
+  ::Type{ReferenceFE{Dc}},::Type{ReferenceFE{Df}},mt::MacroGridTopology;
+  patch_roots = Base.OneTo(num_faces(mt,Df))
+) where {Dc,Df}
+  @check Df <= Dc <= num_cell_dims(mt)
+  topo = GridTopology(Polytope{Dc},get_grid_topology(mt))
+  root_to_cfaces = get_faces(mt,Df,Dc)[patch_roots]
+  patch_cells = Arrays.merge_entries(
+    get_coarse_to_fine_faces(mt,Dc,Dc),root_to_cfaces,num_faces(topo,Dc)
+  )
+  metadata = MacroStarPatchMetadata(mt,Int8(Df),collect(Int32,patch_roots))
+  PatchTopology(topo,patch_cells,metadata)
+end
+
+function PatchTopology(::Type{ReferenceFE{Df}},mt::MacroGridTopology;kwargs...) where Df
+  Dc = num_cell_dims(mt)
+  PatchTopology(ReferenceFE{Dc},ReferenceFE{Df},mt;kwargs...)
+end
+
+function PatchTopology(mt::MacroGridTopology;kwargs...)
+  Df = num_cell_dims(mt)
+  PatchTopology(ReferenceFE{Df},mt;kwargs...)
 end
 
 function InterfacePatchTopology(model::DiscreteModel; kwargs...)
@@ -246,7 +305,7 @@ end
 function generate_patch_faces(ptopo::PatchTopology{Dc},Df) where Dc
   cell_to_faces = get_faces(ptopo.topo,Dc,Df)
   patch_cells = get_patch_cells(ptopo)
-  return Arrays.merge_entries(cell_to_faces, patch_cells; acc = SortedSet{Int32}())
+  return Arrays.merge_entries(Table(cell_to_faces), patch_cells, num_faces(ptopo.topo,Df))
 end
 
 function generate_patch_faces(ptopo::PatchTopology,dimfrom::Integer,dimto::Integer)
@@ -495,7 +554,7 @@ function restrict(
     )
     patch_roots = parent_rface_to_rface[ptopo.metadata.patch_roots]
     if remove_empty_patches
-      patch_roots = filter!(iszero, patch_roots)
+      patch_roots = filter!(!iszero, patch_roots)
     end
     metadata = StarPatchMetadata(root_dim, patch_roots)
   else
@@ -506,6 +565,36 @@ function restrict(
     restricted_topo, d_to_patch_to_dfaces, metadata
   )
   return new_ptopo, d_to_dface_to_parent_dface
+end
+
+"""
+    filter(f, ptopo::PatchTopology) -> PatchTopology
+
+Returns a new `PatchTopology` with the patches of `ptopo` whose cells satisfy `f(cells)`.
+"""
+function Base.filter(f, ptopo::PatchTopology)
+  patch_cells = get_patch_cells(ptopo)
+  patches = findall(p -> f(dataview(patch_cells,p)), 1:num_patches(ptopo))
+
+  D = num_cell_dims(ptopo)
+  d_to_patch_to_dfaces = Vector{Table{Int32,Vector{Int32},Vector{Int32}}}(undef,D+1)
+  for d in 0:D
+    if isassigned(ptopo.d_to_patch_to_dfaces,d+1)
+      d_to_patch_to_dfaces[d+1] = ptopo.d_to_patch_to_dfaces[d+1][patches]
+    end
+  end
+  metadata = filter_patch_metadata(ptopo.metadata,patches)
+  return PatchTopology(ptopo.topo,d_to_patch_to_dfaces,metadata)
+end
+
+filter_patch_metadata(metadata,patches) = nothing
+
+function filter_patch_metadata(m::StarPatchMetadata,patches)
+  StarPatchMetadata(m.root_dim,m.patch_roots[patches])
+end
+
+function filter_patch_metadata(m::MacroStarPatchMetadata,patches)
+  MacroStarPatchMetadata(m.macro_topo,m.root_dim,m.patch_roots[patches])
 end
 
 function extend_patches_by_single_layer(ptopo::PatchTopology{Dc}) where Dc
@@ -609,33 +698,77 @@ end
 
 """
     PatchBoundaryTriangulation(model::DiscreteModel,ptopo::PatchTopology{Dc};tags=nothing)
-"""
-function PatchBoundaryTriangulation(model::DiscreteModel{Dc},ptopo::PatchTopology{Dc};tags=nothing) where Dc
-  patch_faces = get_patch_faces(ptopo,Dc-1)
-  pface_to_face = patch_faces.data
 
-  # Create p-face mask
+The facets on the boundary of each patch of `ptopo`, i.e. the [`PatchFaceTriangulation`](@ref)
+of dimension `Dc-1` restricted to the facets with a single cell in their patch.
+"""
+function PatchBoundaryTriangulation(model::DiscreteModel,ptopo::PatchTopology{Dc};tags=nothing) where Dc
+  @check Dc <= num_cell_dims(model)
+  pface_to_mask, _ = get_patch_boundary_info(ptopo)
   if !isnothing(tags)
-    labels = get_face_labeling(model)
-    face_to_mask = get_face_mask(labels,tags,Dc-1)
-    pface_to_mask = lazy_map(Reindex(face_to_mask),pface_to_face)
+    face_to_mask = get_face_mask(get_face_labeling(model),tags,Dc-1)
+    pface_to_mask = pface_to_mask .& view(face_to_mask,get_patch_faces(ptopo,Dc-1).data)
+  end
+  return PatchFaceTriangulation(ReferenceFE{Dc-1},model,ptopo,pface_to_mask)
+end
+
+"""
+    PatchFaceTriangulation(ReferenceFE{Df},model::DiscreteModel,ptopo::PatchTopology{Dc};tags=nothing)
+    PatchFaceTriangulation(ReferenceFE{Df},model::DiscreteModel,ptopo::PatchTopology{Dc},pface_to_mask)
+
+Triangulation of the `Df`-dimensional faces of each patch of `ptopo`, with `Df < Dc`, each
+of them glued to a cell of its patch. Unlike `PatchTriangulation(ReferenceFE{Df},model,ptopo)`,
+quantities defined on the patch cells can be restricted to it.
+
+The faces can be selected by `tags`, or by a mask `pface_to_mask` on the `Df`-faces of the
+patches. If a face belongs to several cells of its patch, it is glued to the first of them.
+The normal vector is only defined for `Df == Dc-1`.
+"""
+function PatchFaceTriangulation(
+  ::Type{ReferenceFE{Df}},model::DiscreteModel,ptopo::PatchTopology;tags=nothing
+) where Df
+  if !isnothing(tags)
+    face_to_mask = get_face_mask(get_face_labeling(model),tags,Df)
+    pface_to_mask = face_to_mask[get_patch_faces(ptopo,Df).data]
   else
-    pface_to_mask = Fill(true,num_faces(ptopo,Dc-1))
+    pface_to_mask = Fill(true,num_faces(ptopo,Df))
+  end
+  return PatchFaceTriangulation(ReferenceFE{Df},model,ptopo,pface_to_mask)
+end
+
+function PatchFaceTriangulation(
+  ::Type{ReferenceFE{Df}},model::DiscreteModel,ptopo::PatchTopology{Dc},
+  pface_to_mask::AbstractVector{Bool}
+) where {Df,Dc}
+  @check Df < Dc <= num_cell_dims(model)
+  topo = ptopo.topo
+  patch_cells = get_patch_cells(ptopo)
+  patch_faces = get_patch_faces(ptopo,Df)
+  face_to_cells = get_faces(topo,Df,Dc)
+  pface_to_face = patch_faces.data
+  @check length(pface_to_mask) == length(pface_to_face)
+
+  # Patch cell each p-face is glued to
+  pface_to_lcell = zeros(Int8,length(pface_to_face))
+  for patch in 1:num_patches(ptopo)
+    pcells = view(patch_cells,patch)
+    for pface in datarange(patch_faces,patch)
+      pface_to_mask[pface] || continue
+      fcells = view(face_to_cells,pface_to_face[pface])
+      pface_to_lcell[pface] = findfirst(c -> c in pcells, fcells)
+    end
   end
 
-  # Merge with boundary mask
-  pface_to_isboundary, pface_to_lcell = get_patch_boundary_info(ptopo)
-  tface_to_pface = findall(lazy_map(&,pface_to_isboundary,pface_to_mask))
+  tface_to_pface = findall(pface_to_mask)
   tface_to_lcell = pface_to_lcell[tface_to_pface]
   tface_to_face  = pface_to_face[tface_to_pface]
 
-  # Create overlapping boundary triangulation
-  topo = get_grid_topology(model)
-  cell_grid = get_grid(model)
-  face_grid = view(Grid(ReferenceFE{Dc-1},model),tface_to_face)
+  # NOTE: The cells of the patches can be faces of the model
+  cell_grid = Grid(ReferenceFE{Dc},model)
+  face_grid = view(Grid(ReferenceFE{Df},model),tface_to_face)
   face_glue = OverlappingFaceToCellGlue(topo,cell_grid,face_grid,tface_to_face,tface_to_lcell)
   face_trian = BodyFittedTriangulation(model,face_grid,tface_to_face)
-  trian = BoundaryTriangulation(face_trian,face_glue)
+  trian = BoundaryTriangulation(face_trian,face_glue,cell_grid)
 
   return PatchTriangulation(trian,ptopo,tface_to_pface)
 end

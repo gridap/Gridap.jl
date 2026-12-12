@@ -12,52 +12,61 @@ end
 FESpaceWithoutBCs(space::ConstantFESpace) = space
 FESpaceWithoutBCs(space::TrialFESpace) = FESpaceWithoutBCs(space.space)
 
-function PatchFESpace(space::SingleFieldFESpace, ptopo::PatchTopology)
-  vector_type = get_vector_type(space)
+function PatchFESpace(
+  space::SingleFieldFESpace, ptopo::PatchTopology
+)
+  T = get_dof_value_type(space)
+  model = get_background_model(get_triangulation(space))
+  trian = PatchTriangulation(model,ptopo)
+  fe_basis = GenericCellField(
+    Fill(Fields.MockFieldArray(zeros(T,1)), num_cells(trian)), trian, ReferenceDomain()
+  )
+  return PatchFESpace(space, trian, ptopo, fe_basis)
+end
+
+function PatchFESpace(
+  space::SingleFieldFESpace, trian::Triangulation, ptopo::PatchTopology, fe_basis
+)
+  model = get_background_model(trian)
+  patch_dof_ids = generate_patch_dof_ids(space,ptopo)
+  patch_trian = PatchTriangulation(model,ptopo)
+  cell_dof_ids = _move_patch_coeffs(trian, patch_trian, patch_dof_ids)
+  return PatchFESpace(space, trian, cell_dof_ids, fe_basis, ptopo)
+end
+
+function PatchFESpace(
+  space::TrialFESpace, trian::Triangulation, 
+  cell_dof_ids::AbstractArray, fe_basis,
+  metadata = nothing
+)
+  test_space = PatchFESpace(space.space,trian,cell_dof_ids,fe_basis,metadata)
+  TrialFESpace(space.dirichlet_values,test_space)
+end
+
+function PatchFESpace(
+  space::SingleFieldFESpace, trian::Triangulation, 
+  cell_dof_ids::AbstractArray, fe_basis,
+  metadata = nothing
+)
+  cell_dof_ids = Table(cell_dof_ids)
 
   nfree = num_free_dofs(space)
-  patch_dof_ids = generate_patch_dof_ids(space,ptopo)
-
-  model = get_background_model(get_triangulation(space))
-  ptrian = PatchTriangulation(model,ptopo)
-  cell_dof_ids = Table(lazy_map(Broadcasting(Reindex(patch_dof_ids)), ptrian.glue.tface_to_patch))
-
-  Dc = num_cell_dims(model)
-  cell_to_ndofs = collect(lazy_map(length,cell_dof_ids))
-  type_to_ndofs = unique(cell_to_ndofs)
-  cell_to_type = collect(Int8,indexin(cell_to_ndofs,type_to_ndofs))
-  type_to_basis = [MockFieldArray(zeros(Float64,ndofs)) for ndofs in type_to_ndofs]
-  type_to_dofs = [ReferenceFEs.MockDofBasis(zeros(VectorValue{Dc,Float64},ndofs)) for ndofs in type_to_ndofs] 
-  cell_shapefuns = expand_cell_data(type_to_basis,cell_to_type)
-  cell_dof_basis = expand_cell_data(type_to_dofs,cell_to_type)
-  fe_basis = GenericCellField(cell_shapefuns,ptrian,ReferenceDomain())
-  fe_dof_basis = CellDof(cell_dof_basis,ptrian,ReferenceDomain())
-
   ndirichlet = num_dirichlet_dofs(space)
   dirichlet_dof_tag = get_dirichlet_dof_tag(space)
   ntags = num_dirichlet_tags(space)
+  vector_type = get_vector_type(space)
 
   cell_is_dirichlet = collect(Bool,lazy_map(I -> any(i -> i < 0, I), cell_dof_ids))
   dirichlet_cells = collect(Int32,findall(cell_is_dirichlet))
 
-  metadata = ptopo
-  UnconstrainedFESpace(
-    vector_type,
-    nfree,
-    ndirichlet,
-    cell_dof_ids,
-    fe_basis,
-    fe_dof_basis,
-    cell_is_dirichlet,
-    dirichlet_dof_tag,
-    dirichlet_cells,
-    ntags,
+  fe_dof_basis = CellData.MockCellDof(trian, DomainStyle(fe_basis))
+
+  return UnconstrainedFESpace(
+    vector_type, nfree, ndirichlet,
+    cell_dof_ids, fe_basis, fe_dof_basis,
+    cell_is_dirichlet, dirichlet_dof_tag, dirichlet_cells, ntags,
     metadata
   )
-end
-
-function PatchFESpace(space::TrialFESpace,ptopo::PatchTopology)
-  TrialFESpace(space.dirichlet_values,PatchFESpace(space.space,ptopo))
 end
 
 function generate_patch_dof_ids(
@@ -214,6 +223,7 @@ function PatchFESpace(
   labels = get_face_labeling(model),
   dirichlet_tags = Int[],
   dirichlet_masks = nothing,
+  idegree::Integer = 2*order,
 )
   patch_to_faces = trian.glue.patch_to_tfaces
   face_to_patch = trian.glue.tface_to_patch
@@ -256,6 +266,6 @@ function PatchFESpace(
   return PolytopalFESpace(
     vector_type,nfree,ndir,cell_dof_ids,fe_basis,
     cell_is_dirichlet,dirichlet_dof_tag,dirichlet_cells,ntags,
-    order,metadata
+    order,idegree,metadata
   )
 end

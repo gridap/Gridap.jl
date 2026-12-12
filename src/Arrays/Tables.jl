@@ -777,7 +777,7 @@ function merge_entries(
     @inbounds as = getindex!(c2,c_to_la_to_a,c)
     for a in as
       bs = getindex!(c1,a_to_lb_to_b,a)
-      !isempty(bs) && push!(acc, bs...)
+      union!(acc, bs)
     end
     @inbounds ptrs[c+1] += length(post(acc))
     empty!(acc)
@@ -789,14 +789,47 @@ function merge_entries(
     as = getindex!(c2,c_to_la_to_a,c)
     for a in as
       bs = getindex!(c1,a_to_lb_to_b,a)
-      !isempty(bs) && push!(acc, bs...)
+      union!(acc, bs)
     end
-    data[ptrs[c]:ptrs[c+1]-1] = post(collect(acc))
+    copyto!(data, ptrs[c], post(acc))
     empty!(acc)
   end
 
   c_to_lb_to_b = Table(data,ptrs)
   return c_to_lb_to_b
+end
+
+"""
+    merge_entries(a_to_lb_to_b::Table{<:Integer}, c_to_la_to_a::Table, nb::Integer) -> c_to_lb_to_b
+
+Optimized version of [`merge_entries`](@ref) for integer entries in `1:nb`.
+"""
+function merge_entries(
+  a_to_lb_to_b::Table{T}, c_to_la_to_a::Table, nb::Integer
+) where T<:Integer
+  n_c = length(c_to_la_to_a)
+  mark = zeros(Int32,nb) # mark[b] == c: b already in row c
+  ptrs = zeros(Int32,n_c+1)
+  for c in 1:n_c, a in dataview(c_to_la_to_a,c), b in dataview(a_to_lb_to_b,a)
+    (b > 0 && mark[b] != c) || continue
+    mark[b] = c
+    ptrs[c+1] += 1
+  end
+  length_to_ptrs!(ptrs)
+
+  data = Vector{T}(undef,ptrs[end]-1)
+  fill!(mark,0)
+  for c in 1:n_c
+    p = ptrs[c]
+    for a in dataview(c_to_la_to_a,c), b in dataview(a_to_lb_to_b,a)
+      (b > 0 && mark[b] != c) || continue
+      mark[b] = c
+      data[p] = b
+      p += 1
+    end
+    sort!(view(data,ptrs[c]:p-1))
+  end
+  return Table(data,ptrs)
 end
 
 """
@@ -881,9 +914,7 @@ Values at repeated IDs are silently overwritten (last-write-wins).
 function gather_table_values(
   cell_ids::Table, cell_values, n = maximum(cell_ids.data; init=0)
 )
-  cache_vals = array_cache(cell_values)
-  first_vals = getindex!(cache_vals, cell_values, 1)
-  T = eltype(first_vals)
+  T = eltype(eltype((cell_values)))
   values = Vector{T}(undef, n)
   gather_table_values!(values, cell_ids, cell_values)
   return values

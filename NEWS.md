@@ -7,9 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- A `LocalOperator` applied to an `FESpace` returns an `FESpace` (the images of its basis, with its dofs) instead of the tuple of trial and test images.
+- Block local solve maps return a block array instead of a tuple.
+- New type parameters, `BoundaryTriangulation{Dc,Dp,Dm,A,B,C}` (`Dm` is the dimension of the faces it is glued to, whose grid is stored) and `PatchTopology{Dc,Dp,M,T}`.
+
 ### Added
 
 - Added `FourthOrderTensorValue{D1,D2,D3,D4,T,L}`, an alias to `HighOrderTensorValue{Tuple{D1,D2,D3,D4},T,4,L}`, analogous to `ThirdOrderTensorValue`. Since PR [#1367](https://github.com/gridap/Gridap.jl/pull/1367)
+- `LocalOperator` now accepts a multi-field `space_out`, returning one result per output field. Added local solve maps `LocalConstrainedSolveMap` (exact saddle-point solve, multiplier discarded) and `LocalStagedSolveMap` (block forward substitution, returns a subset of the unknown blocks). `LocalSolveMap` now accepts general block systems.
+- Added keyword `idegree` (quadrature degree of the interpolation) to `PolytopalFESpace` and the polytopal `PatchFESpace`.
+- Added `PatchTopology(ReferenceFE{Dc},ReferenceFE{Df},model)`, the patches of `Dc`-faces around each `Df`-face, and `Base.filter(f,ptopo)`.Moreover, now `PatchBoundaryTriangulation` accepts a `ptopo` of lower dimension than the model. Added `PatchFaceTriangulation(ReferenceFE{Df},model,ptopo)`, the `Df`-faces of each patch, glued to the patch cells.
+- Added `MacroGridTopology`, the coarse topology of an agglomeration of cells.
+- Added `voronoi` for 3D meshes.
+
+### Fixed
+
+- `GridTopology(Polytope{d},topo)` of a `PolytopalGridTopology` now keeps the numbering of the faces of dimension lower than `d`.
+- Fixed the face-to-cell reference map of `BoundaryTriangulation` on 3D polytopal grids for edges and vertices.
+- Fixed the `orthonormal` and `local_kernel` options of `PolytopalFESpace` and `PatchFESpace` on non-polytopal grids.
+- Fixed `restrict` of a star `PatchTopology`.
+- 3D `PolytopalDiscreteModel`s built from a `DiscreteModel` are now positively oriented.
+- Quadratures of non-convex polytopes now have signed weights, and are exact for polynomials (not for embedded polytopes, e.g. faces in 3D).
+- `PolytopalFESpace` with a tangent-valued basis on embedded cells returns vectors of the ambient space. 
+
+### Changed
+
+- The centroid map of `PolytopalFESpace` (`get_centroid_map`) is now isotropic, scaling by the largest half-length of the bounding box.
+- `compute_graph` now defaults to `Tv = Int32`.
 
 ## [0.20.12] - 2026-12-01
 

@@ -95,6 +95,7 @@ SymTensorValue
 SkewSymTensorValue
 SymTracelessTensorValue
 ThirdOrderTensorValue
+FourthOrderTensorValue
 SymFourthOrderTensorValue
 HighOrderTensorValue
 ```
