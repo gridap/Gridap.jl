@@ -12,9 +12,7 @@ the fine n-faces of each coarse n-face.
 
     MacroGridTopology(fine_topo, cell_to_ccell = 1:num_cells(fine_topo); facet_to_tag = zeros)
 
-where `facet_to_tag` is a label (`>= 0`) per fine facet. It is used on the boundary to split 
-it into several coarse facets. With the default, connected boundary facets of a coarse cell 
-form a single coarse facet, so domain corners (in 3D, also edges) are not coarse vertices (edges).
+where `facet_to_tag` is a label (`>= 0`) per fine facet, used to optionally split boundary coarse faces by tag.
 
 """
 struct MacroGridTopology{Dc,Dp,A<:GridTopology{Dc,Dp}} <: GridTopology{Dc,Dp}

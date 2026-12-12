@@ -4,27 +4,10 @@
 
 Discontinuous polynomial FE space on a (possibly polytopal) triangulation.
 
-Functions are interpolated into the space through a cell-wise L2 projection, integrated
-with a quadrature of degree `idegree`. The default, `idegree = 2*order`, is exact for data
-in the space. When the space is the low-order component of a higher-order method (e.g. 
-moments of order `k-2` within a method of order `k`), `idegree` should be raised so that 
-the projection is exact for the polynomials the method reproduces (`2*k-2` in the example).
-
 # Constructors
 
     PolytopalFESpace(model::DiscreteModel, ::Type{T}, order::Integer; kwargs...)
     PolytopalFESpace(trian::Triangulation, ::Type{T}, order::Integer; kwargs...)
-
-Keyword arguments: `space = :P`, `vector_type`, `hierarchical = false`, `orthonormal = false`,
-`local_kernel = nothing`, `idegree = 2*order`, `labels`, `dirichlet_tags`, `dirichlet_masks`.
-
-    PolytopalFESpace(model::DiscreteModel, prebasis::AbstractVector{<:Field}; kwargs...)
-    PolytopalFESpace(trian::Triangulation, prebasis::AbstractVector{<:Field}; kwargs...)
-
-The local space is spanned by `prebasis`, a basis of polynomials in the local coordinates
-of the cells (see `get_centroid_map`), e.g. a `linear_combination` of a monomial basis. Its
-value type and order are taken from the prebasis. Same keyword arguments, except `space`
-and `hierarchical`.
 """
 struct PolytopalFESpace{V,M} <: SingleFieldFESpace
   vector_type::Type{V}

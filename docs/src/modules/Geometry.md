@@ -144,6 +144,16 @@ Order   = [:type, :constant, :macro, :function]
 Pages   = ["/AppendedTriangulations.jl"]
 ```
 
+## Grid Topologies
+
+### MacroGridTopology
+
+```@autodocs
+Modules = [Geometry,]
+Order   = [:type, :constant, :macro, :function]
+Pages   = ["/MacroGridTopologies.jl"]
+```
+
 ### Exported names
 
 ```@docs

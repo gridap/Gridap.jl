@@ -802,10 +802,7 @@ end
 """
     merge_entries(a_to_lb_to_b::Table{<:Integer}, c_to_la_to_a::Table, nb::Integer) -> c_to_lb_to_b
 
-Version of [`merge_entries`](@ref) for integer entries in `1:nb`. Entries `b <= 0` are dropped
-(as in [`inverse_table`](@ref)). Each row of the result is sorted and without duplicates, i.e.
-the same as `merge_entries(a_to_lb_to_b, c_to_la_to_a; acc = SortedSet{T}())` (when all entries
-are positive), but duplicates are detected with a marker array of length `nb` instead of a set.
+Optimized version of [`merge_entries`](@ref) for integer entries in `1:nb`.
 """
 function merge_entries(
   a_to_lb_to_b::Table{T}, c_to_la_to_a::Table, nb::Integer

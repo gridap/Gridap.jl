@@ -212,23 +212,11 @@ abstract type FEBasis <: CellField end
 BasisStyle(::Type{<:FEBasis}) = @abstractmethod
 BasisStyle(::T) where T <: FEBasis = BasisStyle(T)
 
-"""
-    is_test_fe_basis(v::CellField)
-    is_trial_fe_basis(v::CellField)
-
-Return `true` if `v` is a test/trial basis, respectively.
-"""
 is_test_fe_basis(v::FEBasis) = isa(BasisStyle(v),TestBasis)
 is_trial_fe_basis(v::FEBasis) = isa(BasisStyle(v),TrialBasis)
 is_test_fe_basis(v::CellField) = eltype(get_data(v)) <: Union{AbstractVector{<:Field},VectorBlock}
 is_trial_fe_basis(v::CellField) = eltype(get_data(v)) <: Union{AbstractMatrix{<:Field},MatrixBlock}
 
-"""
-    as_trial_fe_basis(v::CellField)
-    as_test_fe_basis(u::CellField)
-
-Return a test basis `v` as a trial basis, or a trial basis `u` as a test basis.
-"""
 function as_trial_fe_basis(v::FEBasis)
   @check is_test_fe_basis(v)
   cell_u = lazy_map(transpose,get_data(v))

@@ -125,8 +125,6 @@ Triangulation of `Dc`-dimensional faces of a model, each of them glued to one of
 the dimension of the model, i.e. facets glued to a neighboring cell.
 
 The glue to the `Dm`-dimensional faces is always available through `get_glue(trian,Val(Dm))`.
-The normal vector only makes sense for `Dm == Dc + 1`. It is the outward unit vector normal
-to the face and tangent to the `Dm`-dimensional face it is glued to.
 
 # Constructors
 

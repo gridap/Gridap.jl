@@ -507,7 +507,7 @@ of the original mesh.
 - 2D: centroid dual. The cell of an interior vertex is the polygon joining the centroids of
   the cells around it; boundary cells are closed with the boundary edge midpoints and the
   vertex itself.
-- 3D: median (barycentric) dual, see [`voronoi(::GridTopology{3})`](@ref).
+- 3D: median (barycentric) dual.
 """
 function voronoi(model::DiscreteModel)
   new_topo = voronoi(get_grid_topology(model))
@@ -582,29 +582,6 @@ function voronoi(topo::GridTopology{Dc}) where Dc
   return PolytopalGridTopology(new_node_coords,new_c2n,polytopes)
 end
 
-"""
-    voronoi(topo::GridTopology{3}) -> PolytopalGridTopology
-
-Median (barycentric) dual of a 3D mesh. With `φ_v` the P1 hat functions, the dual cell of
-the vertex `v` is
-
-    D_v = { x ∈ Ω : φ_v(x) ≥ φ_w(x) for all vertices w },
-
-i.e. the union of the simplices `(x_v, x_e, x_f, x_c)` of the barycentric subdivision that
-contain `v` (`x_e, x_f, x_c` barycentres of an edge `e ∋ v`, a face `f ⊃ e` and a cell `c ⊃ f`).
-The vertices of `D_v` are the barycentres of the cells, faces and edges containing `v`, plus
-`v` itself if it lies on the boundary. Its faces are the quadrilaterals
-
-- `(x_e, x_f, x_c, x_f′)` for each edge `e = vw` and cell `c ⊃ e`, where `f`, `f′` are the two
-  faces of `c` containing `e`: the part of `c` where `φ_v = φ_w ≥ φ_u`, shared with `D_w`;
-- `(x_v, x_e, x_F, x_e′)` for each boundary face `F ∋ v`, where `e`, `e′` are the two edges
-  of `F` containing `v`.
-
-The construction is purely combinatorial and works for any polyhedral mesh. The faces are
-planar for tetrahedra (the first kind lies on the plane `λ_v = λ_w`) and parallelepipeds.
-The 2D analogue of the centroid dual (dual faces spanned by the cell centroids around an
-edge) is not used, since its faces are not planar in 3D.
-"""
 function voronoi(topo::GridTopology{3})
   X = get_vertex_coordinates(topo)
   n_cells, n_faces, n_edges = num_faces(topo,3), num_faces(topo,2), num_faces(topo,1)

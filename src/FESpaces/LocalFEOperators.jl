@@ -13,8 +13,8 @@ An operator `R` can be applied to
 
 - an `FEFunction` or a `CellField`, returning a `CellField`;
 - an FE basis, returning the images of the basis functions;
-- an `FESpace` `X`, returning the space `R(X)` that: A) has the dofs of `X` collected onto 
-  the local patches, its basis functions are the images of the basis of `X`. 
+- an `FESpace` `X`, returning the space `R(X)`: it has the dofs of `X` (collected onto the
+  patches, for patch operators) and the images of the basis of `X` as shape functions.
 """
 struct LocalOperator
   local_map    :: Map           # coeffs = evaluate(local_map, lhs, rhs)
