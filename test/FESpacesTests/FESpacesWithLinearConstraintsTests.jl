@@ -160,6 +160,24 @@ r_affine = [[-1.0, -2.5, 3.0, 1.0], [-2.5, -2.0, 1.0, 2.0],
             [3.0, 1.0, 3.0, 3.5], [1.0, 2.0, 3.5, 4.0]]
 @test get_cell_dof_values(vca) ≈ r_affine
 
+# Same spaces, from slave rows that are already in master numbering
+Vc4 = FESpaceWithLinearConstraints(
+  V, Vc.mDOF_to_dof, Vc.sDOF_to_dof, Vc.sDOF_to_mdofs, Vc.sDOF_to_coeffs; n_fmdofs=num_free_dofs(Vc)
+)
+@test isempty(Vc4.dmdof_to_offsets)
+@test get_dirichlet_dof_values(Vc4) == get_dirichlet_dof_values(Vc)
+
+Vca2 = FESpaceWithLinearConstraints(
+  V, Vc.mDOF_to_dof, Vc.sDOF_to_dof, Vc.sDOF_to_mdofs, Vc.sDOF_to_coeffs;
+  sDOF_to_offsets=sDOF_to_offsets_affine, n_fmdofs=num_free_dofs(Vc)
+)
+test_single_field_fe_space(Vca2)
+@test Vca2.mDOF_to_dof == Vca.mDOF_to_dof
+@test Vca2.sDOF_to_mdofs == Vca.sDOF_to_mdofs
+@test Vca2.sDOF_to_coeffs == Vca.sDOF_to_coeffs
+@test Vca2.dmdof_to_offsets ≈ [2.0, -1.0]
+@test get_cell_dof_values(FEFunction(Vca2, fmdof_to_val_a, dmdof_to_val_a)) ≈ r_affine
+
 ###################################################################################
 # ConstraintHandler constructor
 n_dofs = num_free_dofs(V) + num_dirichlet_dofs(V)

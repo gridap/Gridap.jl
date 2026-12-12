@@ -67,6 +67,14 @@ struct FESpaceWithLinearConstraints{S<:SingleFieldFESpace} <: SingleFieldFESpace
 end
 
 # Constructors
+#
+# The constructors build on each other. From low to high level, the inputs are:
+#
+#  1. Slave rows in master numbering, with the offsets already attached as Dirichlet masters.
+#  2. Slave rows in master numbering, with offsets per slave.
+#  3. Slave rows in the numbering of the original space, with offsets per slave.
+#  4. One row per DOF of the original space, with offsets per DOF.
+#  5. One row per free dof and per Dirichlet dof of the original space.
 
 function FESpaceWithLinearConstraints(
   space::SingleFieldFESpace,
@@ -74,8 +82,8 @@ function FESpaceWithLinearConstraints(
   sDOF_to_dof::AbstractVector{<:Integer},
   sDOF_to_mdofs::Table,
   sDOF_to_coeffs::Table,
-  n_fmdofs::Int = _count_free_mdofs(mDOF_to_dof,sDOF_to_mdofs),
-  dmdof_to_offsets::AbstractVector = zeros(Float64, length(mDOF_to_dof) - n_fmdofs)
+  dmdof_to_offsets::AbstractVector,
+  n_fmdofs::Int,
 )
   cell_to_mdofs = _generate_cell_to_mdofs(
     space, mDOF_to_dof, sDOF_to_dof, sDOF_to_mdofs, n_fmdofs
@@ -89,10 +97,44 @@ end
 
 """
     FESpaceWithLinearConstraints(
+        space::SingleFieldFESpace,
+        mDOF_to_dof::AbstractVector{<:Integer},
+        sDOF_to_dof::AbstractVector{<:Integer},
+        sDOF_to_mdofs::Table,
+        sDOF_to_coeffs::Table;
+        sDOF_to_offsets=nothing, n_fmdofs
+    )
+
+For slave rows that are already given in master numbering.
+"""
+function FESpaceWithLinearConstraints(
+  space::SingleFieldFESpace,
+  mDOF_to_dof::AbstractVector{<:Integer},
+  sDOF_to_dof::AbstractVector{<:Integer},
+  sDOF_to_mdofs::Table,
+  sDOF_to_coeffs::Table;
+  sDOF_to_offsets = nothing,
+  n_fmdofs::Int = _count_free_mdofs(mDOF_to_dof,sDOF_to_mdofs),
+)
+  if !isnothing(sDOF_to_offsets)
+    n_dmdofs = length(mDOF_to_dof) - n_fmdofs
+    mDOF_to_dof, sDOF_to_mdofs, sDOF_to_coeffs, dmdof_to_offsets =
+      _attach_offsets(mDOF_to_dof, sDOF_to_mdofs, sDOF_to_coeffs, sDOF_to_offsets, n_dmdofs)
+  else
+    dmdof_to_offsets = eltype(sDOF_to_coeffs.data)[]
+  end
+  return FESpaceWithLinearConstraints(
+    space, mDOF_to_dof, sDOF_to_dof, sDOF_to_mdofs, sDOF_to_coeffs, dmdof_to_offsets, n_fmdofs
+  )
+end
+
+"""
+    FESpaceWithLinearConstraints(
         sDOF_to_dof::AbstractVector{<:Integer},
         sDOF_to_dofs::Table,
         sDOF_to_coeffs::Table,
-        space::SingleFieldFESpace
+        space::SingleFieldFESpace;
+        sDOF_to_offsets=nothing
     )
 """
 function FESpaceWithLinearConstraints(
@@ -104,14 +146,8 @@ function FESpaceWithLinearConstraints(
 )
   mDOF_to_dof, sDOF_to_mdofs, n_fmdofs, n_dmdofs =
     _find_master_dofs(sDOF_to_dof, sDOF_to_dofs, space)
-  if !isnothing(sDOF_to_offsets)
-    mDOF_to_dof, sDOF_to_mdofs, sDOF_to_coeffs, dmdof_to_offsets =
-      _attach_offsets(mDOF_to_dof, sDOF_to_mdofs, sDOF_to_coeffs, sDOF_to_offsets, n_dmdofs)
-  else
-    dmdof_to_offsets = eltype(sDOF_to_coeffs.data)[]
-  end
   return FESpaceWithLinearConstraints(
-    space, mDOF_to_dof, sDOF_to_dof, sDOF_to_mdofs, sDOF_to_coeffs, n_fmdofs, dmdof_to_offsets
+    space, mDOF_to_dof, sDOF_to_dof, sDOF_to_mdofs, sDOF_to_coeffs; sDOF_to_offsets, n_fmdofs
   )
 end
 
