@@ -37,7 +37,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added `FourthOrderTensorValue{D1,D2,D3,D4,T,L}`, an alias to `HighOrderTensorValue{Tuple{D1,D2,D3,D4},T,4,L}`, analogous to `ThirdOrderTensorValue`. Since PR [#1367](https://github.com/gridap/Gridap.jl/pull/1367)
+
+## [0.20.12] - 2026-12-01
+
+### Added
+
 - Added compatibility for `NLsolve.jl` v5 and `DocStringExtensions.jl` v0.10. Since PR [#1358](https://github.com/gridap/Gridap.jl/pull/1358).
+- Added support for exporting polynomials of order 3 or more in 1D to VTK. Since PR [#1361](https://github.com/gridap/Gridap.jl/pull/1361).
+- Added `CellField(f::Field, trian, ds::DomainStyle)`, the same `Field` on every cell, and `CellField(f::AbstractArray{<:Field}, trian, ds::DomainStyle)`, one `Field` per cell.
+- Generalised `cross` (`×`) to 3D tensors, the tensor cross product of de Boer (1982) used in Bonet, Gil and Ortigosa (2015): `(A × B)[i,j] = ε[i,k,l] ε[j,m,n] A[k,m] B[l,n]` between second order tensors. Since PR [#1366](https://github.com/gridap/Gridap.jl/pull/1366)
+
+### Fixed
+
+- Uniform `refine(model, n)` of meshes whose cells have a lower dimension than the space, e.g. surfaces in 3D.
+- `change_domain` of `CellField`s is now implemented between an adapted model and its parent when the cells have a lower dimension than the space, e.g. surfaces in 3D. A `CellField` in the `PhysicalDomain` is now moved to the `ReferenceDomain` of a related adapted triangulation without inverting its cell maps.
+- `inner` and the other contractions of tensors with many summands per component (`inner` of 4th order tensors in 3D no longer allocate). Since PR [#1365](https://github.com/gridap/Gridap.jl/pull/1365).
 
 ## [0.20.11] - 2026-11-18
 
