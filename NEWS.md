@@ -5,39 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Polytopal]
-
-### Added
-
-- Added keyword `idegree` to `PolytopalFESpace` (and the polytopal `PatchFESpace`), setting the quadrature degree of the L2 projection used to interpolate into the space. Defaults to `2*order`, i.e. the previous behaviour.
-- Added `PolytopalFESpace(model,prebasis)` and `PolytopalFESpace(trian,prebasis)`, building the space from a given polynomial prebasis (e.g. a `linear_combination` of a monomial basis) instead of a `space` symbol.
-- Added `ReferenceFEs.symbol_conformity(symb)`, the conformity represented by a symbol, without the `ReferenceFEName` argument (which is kept as an extension point).
-- Added `LocalConstrainedSolveMap`, a local solve map for `LocalOperator` that solves a saddle-point block system `[App Apλ; Aλp 0]` exactly (no penalty) and discards the multiplier, for any number of right-hand-side blocks. It also accepts an unconstrained 1x1 block system.
-- Added `LocalStagedSolveMap`, a local solve map for `LocalOperator` that solves block systems stage by stage (block forward substitution) and returns a subset of the unknown blocks. It takes any number of test, trial and input blocks, and covers saddle-point problems with discarded multipliers and the composition of local operators.
-- `LocalOperator` now accepts a multi-field `space_out`: the local problems then define one operator per field of `space_out`, and applying the operator returns a tuple with one result (function, basis or space) per output field. The local map has to return a matrix of coefficient blocks (output fields x input fields), as `LocalStagedSolveMap` does when `output` is a tuple.
-- Added keywords `trian` and `fe_basis` to `PatchFESpace(space,ptopo)`, to choose the triangulation and prescribe the basis of the patch space (a mock basis by default, as before). Added `FESpaceWithBasis`.
-- Added `PatchTopology(ReferenceFE{Dc},ReferenceFE{Df},model)`, the patches of `Dc`-dimensional faces around each `Df`-dimensional face. `PatchBoundaryTriangulation(model,ptopo)` now accepts a `ptopo` of lower dimension than the model, in which case its normal is the conormal.
-- Added `PatchFaceTriangulation(ReferenceFE{Df},model,ptopo)`, the faces of any dimension of the patches, glued to the patch cells (e.g. the edges of each cell in 3D, as seen from the cell).
-
-### Fixed
-
-- Fixed the face-to-cell reference map of `BoundaryTriangulation` on 3D polytopal grids for faces that are not facets (edges, vertices).
-- Fixed the `orthonormal` and `local_kernel` options of `PolytopalFESpace` and `PatchFESpace`: the local matrices were computed from the raw quadrature points and weights, without cell map or Jacobian, which is only right on polytopal grids. On standard grids (e.g. the edges of a mesh, or the bounding-box grid of `PatchFESpace`) the resulting basis was not orthonormal.
-
-### Changed
-
-- **Breaking**: `LocalStagedSolveMap` with a tuple of trial blocks as `output` returns a matrix of arrays (output blocks x input blocks) instead of concatenating the output blocks.
-
-- **Breaking**: the centroid map used by `PolytopalFESpace` for its physical-domain bases (`get_centroid_map`) is now isotropic: it scales all directions by the largest half-length of the bounding box of the cell, instead of each direction by its own. Polynomial spaces that are not invariant under anisotropic scalings (gradients, curls, Koszul complements) are now the same space on every cell. Full polynomial spaces span the same space as before, with a different basis.
-- **Breaking**: `PolytopalFESpace` with a tangent-valued basis on embedded cells (value type `VectorValue{D}` on `D`-dimensional cells of a higher-dimensional space, e.g. `VectorValue{2}` on the faces of a 3D mesh) now returns vectors of the ambient space, tangent to the cell, instead of their components in the tangent frame of the cell. Added `get_tangent_frames`.
-- **Breaking**: `BoundaryTriangulation{Dc,Dp,Dm,A,B}` has a new type parameter `Dm`, the dimension of the faces of the model its faces are glued to. It also stores the grid of those faces, which defaults to the grid of the model and can be set with `BoundaryTriangulation(trian,glue,cell_grid)`. The normal vector is only defined for `Dm == Dc + 1`.
-- **Breaking**: a `LocalOperator` applied to an `FESpace` now returns an `FESpace` with the dofs of the input space and the images of its basis as shape functions (a `PatchFESpace` for patch operators), instead of the tuple of trial and test images. `LocalOperator` has a new type parameter and a new field, `ptopo`.
-
 ## [Unreleased]
 
 ### Added
 
 - Added `FourthOrderTensorValue{D1,D2,D3,D4,T,L}`, an alias to `HighOrderTensorValue{Tuple{D1,D2,D3,D4},T,4,L}`, analogous to `ThirdOrderTensorValue`. Since PR [#1367](https://github.com/gridap/Gridap.jl/pull/1367)
+- Added local solve maps `LocalConstrainedSolveMap` (exact saddle-point solve, multiplier discarded) and `LocalStagedSolveMap` (block forward substitution, returns a subset of the unknown blocks). `LocalSolveMap` now accepts general block systems.
+- `LocalOperator` now accepts a multi-field `space_out`, returning one result per output field.
+- Added `PolytopalFESpace(model,prebasis)`, and keyword `idegree` (quadrature degree of the interpolation, defaults to `2*order`) to `PolytopalFESpace` and the polytopal `PatchFESpace`.
+- Added `PatchFESpace(space,trian,ptopo,fe_basis)`, a patch space with a prescribed triangulation and basis.
+- Added `PatchTopology(ReferenceFE{Dc},ReferenceFE{Df},model)`, the patches of `Dc`-faces around each `Df`-face, and `Base.filter(f,ptopo)`. `PatchBoundaryTriangulation` accepts a `ptopo` of lower dimension than the model.
+- Added `PatchFaceTriangulation(ReferenceFE{Df},model,ptopo)`, the `Df`-faces of each patch, glued to the patch cells.
+- Added `MacroGridTopology`, the coarse topology of an agglomeration of cells, with `PatchTopology` constructors and `:star` patch assembly on it.
+- Added `voronoi` for 3D meshes (median dual).
+- Added `ReferenceFEs.symbol_conformity(symb)` and `ReferenceFEs.flip_orientation` for general polytopes.
+- Added `merge_entries(a_to_lb_to_b,c_to_la_to_a,nb)`, a faster version for integer entries.
+
+### Fixed
+
+- `GridTopology(Polytope{d},topo)` of a `PolytopalGridTopology` now keeps the numbering of the faces of dimension lower than `d`.
+- Fixed the face-to-cell reference map of `BoundaryTriangulation` on 3D polytopal grids for edges and vertices.
+- Fixed the `orthonormal` and `local_kernel` options of `PolytopalFESpace` and `PatchFESpace` on non-polytopal grids (cell maps were ignored).
+- Fixed `restrict` of a star `PatchTopology` with `remove_empty_patches`.
+- 3D `PolytopalDiscreteModel`s built from a `DiscreteModel` are now positively oriented.
+- Quadratures of non-convex polytopes now have signed weights, and are exact for polynomials (not for embedded polytopes, e.g. faces in 3D).
+
+### Changed
+
+- **Breaking**: a `LocalOperator` applied to an `FESpace` returns an `FESpace` (the images of its basis, with its dofs) instead of the tuple of trial and test images. `LocalOperator` has a new field `get_out_dof_ids`.
+- **Breaking**: block local solve maps return a block array (output blocks x input blocks) instead of a tuple.
+- **Breaking**: the centroid map of `PolytopalFESpace` (`get_centroid_map`) is now isotropic, scaling by the largest half-length of the bounding box.
+- **Breaking**: `PolytopalFESpace` with a tangent-valued basis on embedded cells returns vectors of the ambient space. Added `get_tangent_frames`.
+- **Breaking**: new type parameters, `BoundaryTriangulation{Dc,Dp,Dm,A,B,C}` (`Dm` is the dimension of the faces it is glued to, whose grid is stored) and `PatchTopology{Dc,Dp,M,T}`. The normal vector is only defined for `Dm == Dc + 1`.
+- `compute_graph` now defaults to `Tv = Int32`.
 
 ## [0.20.12] - 2026-12-01
 
@@ -65,7 +65,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `GridTopology(Polytope{d},topo)` of a `PolytopalGridTopology` now keeps the numbering of the faces of dimension lower than `d`.
 - `+` and `-` of `HighOrderTensorValue`s with more than 32 components are now type-stable. Since PR[#1350](https://github.com/gridap/Gridap.jl/pull/1350).
 - Implemented `Base.muladd` for `MultiValue`'d inputs, optimizing it using fma if an argument is scalar. Since PR[#1347](https://github.com/gridap/Gridap.jl/pull/1347).
 - Raviart–Thomas, Nédélec and BDM now work on non-oriented meshes, except for Nédélec on tetrahedra (one must use `rotating_pλ`, `trimmed_pλ` for that). Since PR[#1349](https://github.com/gridap/Gridap.jl/pull/1349).

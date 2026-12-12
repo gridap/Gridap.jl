@@ -21,6 +21,15 @@ The following are the files containing the implementation of the above ideas:
 - Patch Assembly for single-field: `src/FESpaces/PatchAssemblers.jl`
 - Patch Assembly for multi-field: `src/MultiField/PatchAssemblers.jl`
 
+## Quadratures on non-convex polytopes
+
+A `PolytopalQuadrature` is a simplex quadrature mapped onto each simplex of `simplexify(poly)`, which is a fan from a vertex of the polytope. If the polytope is not star-shaped with respect to that vertex, some simplices are inverted and lie (partly) outside of it. The weights are therefore signed (multiplied by the sign of the jacobian of each simplex), so that these contributions cancel. Consequences:
+
+- Polynomials are integrated exactly up to the quadrature degree on any polytope. Other integrands are evaluated at points outside of the cell, where they need to be defined and smooth, and weights can be negative (no positivity guarantee).
+- This only applies when the cell and point dimensions coincide. Embedded polytopes (e.g. the faces of a 3D mesh) have no orientation and use unsigned weights: non-convex faces are not integrated exactly.
+
+The remedy is to use moment-based quadratures (`MomentBasedMeasure(trian,meas,degree)`, see `MomentBasedQuadratureMap`): their nodes are those of a Lagrangian basis on the bounding box of the cell, and their weights match the moments of that basis, which are polynomials and thus computed exactly by the signed quadrature `meas`.
+
 ## Logging some difficulties
 
 For static condensation, the current approach is to gather the `cell_dof_ids` patch per patch, to create the `patch_dof_ids`. This gets rid of the face-wise splitting and merges all dofs belonging to a single patch into a single array.

@@ -123,7 +123,7 @@ end
 function _local_operator_output(
   k::LocalOperator,space_out::SingleFieldFESpace,u::CellField,cell_coeffs,row
 )
-  _data = _split_local_solves(space_out,k.trian_out,cell_coeffs;row)
+  _data = _split_local_solves(k,space_out,cell_coeffs;row)
   data = is_trial_fe_basis(u) ? lazy_map(transpose,_data) : _data
   domain = DomainStyle(get_fe_basis(space_out))
   return GenericCellField(data,k.trian_out,domain)
@@ -132,7 +132,7 @@ end
 function _local_operator_output(
   k::LocalOperator,space_out::SingleFieldFESpace,space::SingleFieldFESpace,cell_coeffs,row
 )
-  cell_shapefuns = _split_local_solves(space_out,k.trian_out,cell_coeffs;row)
+  cell_shapefuns = _split_local_solves(k,space_out,cell_coeffs;row)
   domain = DomainStyle(get_fe_basis(space_out))
   fe_basis = SingleFieldFEBasis(cell_shapefuns,k.trian_out,TestBasis(),domain)
   return PatchFESpace(space,k.trian_out,k.get_out_dof_ids(space),fe_basis)
@@ -155,20 +155,21 @@ function _compute_local_solves(k::LocalOperator,u::CellField)
 end
 
 function _split_local_solves(
-  space_out::FESpace, trian_out::Triangulation, cell_coeffs; row::Int = 1
+  k::LocalOperator, space_out::FESpace, cell_coeffs; row::Int = 1
 )
+  trian_out = k.trian_out
   v_out = get_fe_basis(space_out)
   cell_basis = CellData.get_data(change_domain(v_out,trian_out,DomainStyle(v_out)))
 
   C = testitem(cell_coeffs)
   if C isa AbstractArray
-    cell_coeffs = _restrict_local_solves(space_out,trian_out,cell_coeffs)
+    cell_coeffs = _restrict_local_solves(k,space_out,cell_coeffs)
     return lazy_map(linear_combination,cell_coeffs,cell_basis)
   elseif C isa VectorBlock
     nrows = length(C)
     @check row <= nrows
     coeffs = lazy_map(Base.Fix2(Arrays.unsafe_getindex,row), cell_coeffs)
-    coeffs = _restrict_local_solves(space_out,trian_out,coeffs)
+    coeffs = _restrict_local_solves(k,space_out,coeffs)
     return lazy_map(linear_combination, coeffs, cell_basis)
   elseif C isa MatrixBlock
     nrows, ncols = size(C)
@@ -176,7 +177,7 @@ function _split_local_solves(
     return map(1:ncols) do col
       I = CartesianIndex(row, col)
       coeffs = lazy_map(Base.Fix2(Arrays.unsafe_getindex,I), cell_coeffs)
-      coeffs = _restrict_local_solves(space_out,trian_out,coeffs)
+      coeffs = _restrict_local_solves(k,space_out,coeffs)
       lazy_map(linear_combination, coeffs, cell_basis)
     end
   else
@@ -187,9 +188,12 @@ end
 # The local solves give, on each cell of `trian_out`, the coefficients of all the dofs of
 # `space_out` in its patch. When a patch has several cells of `trian_out` (e.g. a space on the
 # faces of the patch), each cell only keeps the rows of its own dofs.
-_restrict_local_solves(space_out, trian_out, cell_coeffs) = cell_coeffs
-
-function _restrict_local_solves(space_out, trian_out::PatchTriangulation, cell_coeffs)
+# Cell-wise operators (`trian_out === trian_coeffs`) already give the coefficients per cell.
+function _restrict_local_solves(k::LocalOperator, space_out, cell_coeffs)
+  trian_out = k.trian_out
+  if (trian_out === k.trian_coeffs) || !isa(trian_out,PatchTriangulation)
+    return cell_coeffs
+  end
   cell_to_pdofs = generate_pface_to_pdofs(space_out,trian_out)
   return lazy_map(_restrict_rows,cell_coeffs,cell_to_pdofs)
 end

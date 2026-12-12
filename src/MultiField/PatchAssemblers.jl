@@ -132,7 +132,7 @@ end
 function FESpaces._local_operator_output(
   k::LocalOperator,space_out::SingleFieldFESpace,space::MultiFieldFESpace,cell_coeffs,row
 )
-  mf_shapefuns = FESpaces._split_local_solves(space_out,k.trian_out,cell_coeffs;row)
+  mf_shapefuns = FESpaces._split_local_solves(k,space_out,cell_coeffs;row)
   @check length(mf_shapefuns) == num_fields(space)
   domain = DomainStyle(get_fe_basis(space_out))
   fe_basis = MultiFieldCellField(map(mf_shapefuns) do sf_shapefuns
@@ -145,7 +145,7 @@ end
 function FESpaces._local_operator_output(
   k::LocalOperator,space_out::SingleFieldFESpace,u::MultiFieldCellField,cell_coeffs,row
 )
-  mf_data = FESpaces._split_local_solves(space_out,k.trian_out,cell_coeffs;row)
+  mf_data = FESpaces._split_local_solves(k,space_out,cell_coeffs;row)
   domain = DomainStyle(get_fe_basis(space_out))
   is_trial = FESpaces.is_trial_fe_basis(u)
   if !(is_trial || FESpaces.is_test_fe_basis(u))
