@@ -280,12 +280,9 @@ A map for solving local linear systems `A x = B`, relying on a factorization met
 `x = ldiv!(factorize!(A,pivot),B)`.
 
 - Given a matrix `A` and an array `B`, returns the array `x`.
-- Given a block matrix `A` (test blocks x trial blocks) and a block array `B` (test blocks
-  x input blocks, or a block vector for a single right-hand side), the blocks are flattened
-  into a single system, which has to be square. Returns the solution as a block array
-  (trial blocks x input blocks, or a block vector), which is reused between evaluations.
-
-See the solution blocks returned by the other local maps in [`LocalStagedSolveMap`](@ref).
+- Given a block matrix `A` and a block array `B` (test blocks x input blocks, or a block
+  vector), the blocks are solved together as a single system, which has to be square. Returns
+  the solution as a block array (trial blocks x input blocks, or a block vector).
 """
 struct LocalSolveMap{A,B} <: Map
   factorize! :: A
@@ -326,27 +323,13 @@ function Arrays.return_value(k::LocalSolveMap, lhs::MatrixBlock, rhs::Union{Matr
 end
 
 function Arrays.return_cache(k::LocalSolveMap, lhs::MatrixBlock, rhs::Union{MatrixBlock,VectorBlock})
-  T = promote_type(eltype(eltype(lhs.array)), eltype(eltype(rhs.array)))
-  offsets = _staged_offsets_cache(lhs, rhs)
-  solved = fill(false, size(lhs, 2))
-  X = CachedArray(zeros(T, 0, 0))
-  stage = (CachedArray(zeros(T, 0, 0)), CachedArray(zeros(T, 0, 0)))
-  out = _staged_output_cache(T, axes(lhs.array, 2), lhs, rhs)
-  return offsets, solved, X, stage, out
+  rows, cols = axes(lhs.array)
+  return_cache(LocalStagedSolveMap(((rows,cols),),cols,k.factorize!,k.pivot),lhs,rhs)
 end
 
 function Arrays.evaluate!(cache, k::LocalSolveMap, lhs::MatrixBlock, rhs::Union{MatrixBlock,VectorBlock})
-  @check size(lhs, 1) == size(rhs, 1)
-  offsets, solved, cX, cstage, cout = cache
-  ro, co, io = _staged_offsets!(offsets, lhs, rhs)
-
-  setsize!(cX, (last(co), last(io)))
-  X = cX.array
-  fill!(solved, false)
-  stage = (axes(lhs.array, 1), axes(lhs.array, 2))
-  _staged_solve_stage!(k, stage, cstage, X, solved, offsets, lhs, rhs)
-
-  return _staged_output!(cout, axes(lhs.array, 2), X, co, io)
+  rows, cols = axes(lhs.array)
+  evaluate!(cache,LocalStagedSolveMap(((rows,cols),),cols,k.factorize!,k.pivot),lhs,rhs)
 end
 
 ###########################################################################################
@@ -378,15 +361,9 @@ Arrays.return_cache(k::LocalPenaltySolveMap, mats::Tuple) = return_cache(k, mats
 Arrays.evaluate!(cache, k::LocalPenaltySolveMap, mats::Tuple) = evaluate!(cache, k, mats...)
 
 # The solution blocks: the primal block, for each input block
-Arrays.return_cache(k::LocalPenaltySolveMap, lhs, rhs) = _primal_solution_blocks(lhs, rhs)
-
-function _primal_solution_blocks(lhs::MatrixBlock, rhs::VectorBlock)
-  return ArrayBlock(Vector{eltype(rhs.array)}(undef, 1), fill(true, 1))
-end
-
-function _primal_solution_blocks(lhs::MatrixBlock, rhs::MatrixBlock)
-  ni = size(rhs,2)
-  return ArrayBlock(Matrix{eltype(rhs.array)}(undef, 1, ni), fill(true, 1, ni))
+function Arrays.return_cache(k::LocalPenaltySolveMap, lhs::MatrixBlock, rhs::ArrayBlock{A,N}) where {A,N}
+  osize = (1, Base.tail(size(rhs))...)
+  return ArrayBlock(Array{A,N}(undef, osize), fill(true, osize))
 end
 
 function Arrays.evaluate!(cache, k::LocalPenaltySolveMap, lhs, rhs::VectorBlock)
@@ -475,7 +452,10 @@ LocalConstrainedSolveMap(; factorize! = lu!) = LocalConstrainedSolveMap(factoriz
 Arrays.return_cache(k::LocalConstrainedSolveMap, mats::Tuple) = return_cache(k, mats...)
 Arrays.evaluate!(cache, k::LocalConstrainedSolveMap, mats::Tuple) = evaluate!(cache, k, mats...)
 
-Arrays.return_cache(k::LocalConstrainedSolveMap, lhs, rhs) = _primal_solution_blocks(lhs, rhs)
+function Arrays.return_cache(k::LocalConstrainedSolveMap, lhs::MatrixBlock, rhs::ArrayBlock{A,N}) where {A,N}
+  osize = (1, Base.tail(size(rhs))...)
+  return ArrayBlock(Array{A,N}(undef, osize), fill(true, osize))
+end
 
 function Arrays.evaluate!(cache, k::LocalConstrainedSolveMap, lhs::MatrixBlock, rhs::VectorBlock)
   @check size(rhs,1) == size(lhs,1)
@@ -520,41 +500,18 @@ end
 """
     LocalStagedSolveMap(stages; output = last trial block, factorize! = lu!, pivot = RowMaximum())
 
-A map that solves local block systems `A x = B u` stage by stage, by block forward
-substitution.
+A map that solves a block system `A x = B` stage by stage, by block forward substitution.
 
-`A` is the block matrix assembled from the test fields (block rows) and the trial fields
-(block columns) of a `LocalOperator`, and `B` holds one block column per input field.
+`stages` is a list of `(rows, cols)` pairs, the test and trial blocks of each stage. The
+blocks of a stage are solved together, as a single system which has to be square:
 
-`stages` is a tuple of `(rows, cols)` pairs, each a tuple of test block indices and a tuple
-of trial block indices. The stages are solved in order: for stage `s`,
+    x[cols] = A[rows,cols] \\ ( B[rows,:] - Σ_l A[rows,l] * x[l] ),   with l the trial blocks already solved
 
-    x[cols_s] = A[rows_s, cols_s] \\ ( B[rows_s, :] - Σ_{t<s} A[rows_s, cols_t] * x[cols_t] )
+`output` is the trial block, or tuple of trial blocks, to return. The result is a block array
+(output blocks x input blocks, or a block vector if `B` is one), reused between evaluations.
 
-where `A[rows_s, cols_s]` is flattened into a single matrix, which has to be square. The
-blocks `A[rows_s, cols_t]` with `t > s` are ignored: the system is taken to be block lower
-triangular in the stage ordering.
-
-`output` is the trial block, or the tuple of trial blocks, that is returned. The other trial
-blocks are intermediate unknowns: they are used by later stages and discarded.
-
-The result is a block array with one row per block of `output`, in the order given, and one
-column per input field (block column of `B`). If the right-hand side is a block vector (a
-single function as input), it is a block vector with one entry per block of `output`. The
-result is reused between evaluations.
-
-All the local maps return the solution of a block system in this form. A `LocalOperator`
-takes the rows, in order, as its output fields.
-
-# Examples
-
-- `LocalStagedSolveMap((((1,),(1,)),))`: a plain solve, as `LocalSolveMap`.
-- `LocalStagedSolveMap((((1,2),(1,2)),); output = 1)`: a saddle-point system with a
-  multiplier that is discarded.
-- `LocalStagedSolveMap((((1,2),(1,)),))`: one unknown field tested against two families.
-- `LocalStagedSolveMap((((1,),(1,)), ((2,3),(2,))))`: the composition of two operators. The
-  first unknown is computed with the first test field. The second unknown is computed with
-  the other two test fields, and its equations can involve the first unknown.
+E.g. `LocalStagedSolveMap((((1,),(1,)), ((2,3),(2,3))); output = 2)`: block 1 is solved
+first; blocks 2 and 3 are then solved together, using block 1. Only block 2 is returned.
 """
 struct LocalStagedSolveMap{S,O,A,B} <: Map
   stages :: S
@@ -566,11 +523,11 @@ end
 function LocalStagedSolveMap(
   stages; output = last(last(last(stages))), factorize! = lu!, pivot = RowMaximum()
 )
-  _stages = map(s -> (Tuple(s[1]), Tuple(s[2])), Tuple(stages))
+  _stages = [(collect(Int,rows), collect(Int,cols)) for (rows,cols) in stages]
   _output = Tuple(output)
-  solved = reduce((a, b) -> (a..., b...), map(last, _stages))
+  solved = reduce(vcat, map(last, _stages))
+  @check allunique(reduce(vcat, map(first, _stages))) "A test block can only be used in one stage"
   @check allunique(solved) "A trial block can only be solved in one stage"
-  @check allunique(reduce((a, b) -> (a..., b...), map(first, _stages))) "A test block can only be used in one stage"
   @check all(in(solved), _output) "The output blocks have to be solved in some stage"
   LocalStagedSolveMap(_stages, _output, factorize!, pivot)
 end
@@ -578,154 +535,100 @@ end
 Arrays.return_cache(k::LocalStagedSolveMap, matvec::Tuple) = return_cache(k, matvec...)
 Arrays.evaluate!(cache, k::LocalStagedSolveMap, matvec::Tuple) = evaluate!(cache, k, matvec...)
 
-# Cache: block offsets of the test, trial and input blocks, which trial blocks are solved,
-# the solution `X` of all the trial blocks (one column per input dof), the matrix and
-# right-hand side of each stage, and the output blocks.
-function Arrays.return_cache(k::LocalStagedSolveMap, lhs::MatrixBlock, rhs::Union{MatrixBlock,VectorBlock})
+# Cache: sizes of the test and trial blocks, which trial blocks are solved, the matrix and
+# right-hand side of a stage, the solution blocks (trial blocks x input blocks) and the
+# output blocks. A block vector `rhs` is a single input.
+function Arrays.return_cache(
+  k::LocalStagedSolveMap, lhs::MatrixBlock, rhs::ArrayBlock{A,N}
+) where {A,N}
   T = promote_type(eltype(eltype(lhs.array)), eltype(eltype(rhs.array)))
-  offsets = _staged_offsets_cache(lhs, rhs)
-  solved = fill(false, size(lhs, 2))
-  X = CachedArray(zeros(T, 0, 0))
-  stages = map(_ -> (CachedArray(zeros(T, 0, 0)), CachedArray(zeros(T, 0, 0))), k.stages)
-  out = _staged_output_cache(T, k.output, lhs, rhs)
-  return offsets, solved, X, stages, out
+  ni = Base.tail(size(rhs))
+  nr, nc = zeros(Int, size(lhs,1)), zeros(Int, size(lhs,2))
+  solved = fill(false, size(lhs,2))
+  F, R = CachedArray(zeros(T,0,0)), CachedArray(zeros(T,0,0))
+  x = [CachedArray(zeros(T, ntuple(_ -> 0, Val(N)))) for _ in CartesianIndices((size(lhs,2), ni...))]
+  osize = (length(k.output), ni...)
+  out = ArrayBlock(Array{Array{T,N},N}(undef, osize), fill(true, osize))
+  return nr, nc, solved, F, R, x, out
 end
 
-# The solution blocks (output blocks x input blocks, or a vector of output blocks for a
-# single right-hand side), and the arrays they point to.
-function _staged_output_cache(::Type{T}, output, lhs::MatrixBlock, rhs::MatrixBlock) where T
-  no, ni = length(output), size(rhs, 2)
-  caches = [CachedArray(zeros(T, 0, 0)) for _ in 1:no, _ in 1:ni]
-  return caches, ArrayBlock(Matrix{Matrix{T}}(undef, no, ni), fill(true, no, ni))
-end
-function _staged_output_cache(::Type{T}, output, lhs::MatrixBlock, rhs::VectorBlock) where T
-  no = length(output)
-  caches = [CachedArray(zeros(T, 0)) for _ in 1:no]
-  return caches, ArrayBlock(Vector{Vector{T}}(undef, no), fill(true, no))
-end
+function Arrays.evaluate!(
+  cache, k::LocalStagedSolveMap, lhs::MatrixBlock, rhs::ArrayBlock{A,N}
+) where {A,N}
+  @check size(lhs,1) == size(rhs,1)
+  nr, nc, solved, cF, cR, x, out = cache
 
-function Arrays.evaluate!(cache, k::LocalStagedSolveMap, lhs::MatrixBlock, rhs::Union{MatrixBlock,VectorBlock})
-  @check size(lhs, 1) == size(rhs, 1)
-  offsets, solved, cX, cstages, cout = cache
-  ro, co, io = _staged_offsets!(offsets, lhs, rhs)
+  # Block sizes are read from the touched blocks (zero blocks can be untouched)
+  for i in axes(lhs.array,1)
+    j = findfirst(j -> lhs.touched[i,j], axes(lhs.array,2))
+    @check !isnothing(j) "Test block $i is empty"
+    nr[i] = size(lhs.array[i,j],1)
+  end
+  for j in axes(lhs.array,2)
+    i = findfirst(i -> lhs.touched[i,j], axes(lhs.array,1))
+    @check !isnothing(i) "Trial block $j is empty"
+    nc[j] = size(lhs.array[i,j],2)
+  end
 
-  setsize!(cX, (last(co), last(io)))
-  X = cX.array
   fill!(solved, false)
-  _staged_solve_stages!(k, k.stages, cstages, X, solved, offsets, lhs, rhs)
+  for (rows, cols) in k.stages
+    n = sum(j -> nc[j], cols)
+    @check sum(i -> nr[i], rows) == n "Stage $((rows,cols)) is not square"
 
-  return _staged_output!(cout, k.output, X, co, io)
-end
+    # Stage matrix
+    setsize!(cF, (n,n))
+    F = cF.array
+    fill!(F, zero(eltype(F)))
+    oi = 0
+    for i in rows
+      oj = 0
+      for j in cols
+        lhs.touched[i,j] && copyto!(view(F,oi+1:oi+nr[i],oj+1:oj+nc[j]), lhs.array[i,j])
+        oj += nc[j]
+      end
+      oi += nr[i]
+    end
+    f = k.factorize!(F, k.pivot; check = false)
+    @check issuccess(f) "Factorization failed in stage $((rows,cols))"
 
-# Copies the output blocks of the solution. For a single right-hand side, the blocks are
-# vectors and there is a single input block.
-function _staged_output!((caches, out), output, X, co, io)
-  for b in axes(caches, 2), (o, j) in enumerate(output)
-    c = caches[o, b]
-    _staged_set_output_size!(c, co[j+1] - co[j], io[b+1] - io[b])
-    copyto!(c.array, view(X, co[j]+1:co[j+1], io[b]+1:io[b+1]))
-    out.array[o, b] = c.array
+    for b in axes(rhs.array,2)
+      l = findfirst(l -> rhs.touched[l,b], axes(rhs.array,1))
+      @check !isnothing(l) "Input block $b is empty"
+      m = size(rhs.array[l,b],2)
+
+      # Right-hand side, minus the contributions of the unknowns solved in previous stages
+      setsize!(cR, (n,m))
+      R = cR.array
+      fill!(R, zero(eltype(R)))
+      oi = 0
+      for i in rows
+        # A block vector `rhs` has vector blocks: its rows of `R` are a vector too
+        Ri = isone(N) ? view(R,oi+1:oi+nr[i],1) : view(R,oi+1:oi+nr[i],:)
+        rhs.touched[i,b] && copyto!(Ri, rhs.array[i,b])
+        for l in eachindex(solved)
+          (solved[l] && lhs.touched[i,l]) || continue
+          mul!(Ri, lhs.array[i,l], x[l,b].array, -1, 1)
+        end
+        oi += nr[i]
+      end
+      ldiv!(f, R)
+
+      # Solution blocks
+      oj = 0
+      for j in cols
+        nj = nc[j]
+        setsize!(x[j,b], ntuple(d -> isone(d) ? nj : m, Val(N)))
+        copyto!(x[j,b].array, view(R,oj+1:oj+nj,:))
+        oj += nj
+      end
+    end
+    for j in cols
+      solved[j] = true
+    end
+  end
+
+  for b in axes(rhs.array,2), (o,j) in enumerate(k.output)
+    out.array[o,b] = x[j,b].array
   end
   return out
 end
-
-# Recursion on the stages, which are tuples of different types
-_staged_solve_stages!(k, ::Tuple{}, ::Tuple{}, args...) = nothing
-function _staged_solve_stages!(k, stages::Tuple, cstages::Tuple, args...)
-  _staged_solve_stage!(k, first(stages), first(cstages), args...)
-  _staged_solve_stages!(k, Base.tail(stages), Base.tail(cstages), args...)
-end
-
-function _staged_solve_stage!(k, (rows, cols), (cF, cR), X, solved, (ro, co, io), lhs, rhs)
-  n = _staged_num_entries(co, cols)
-  @check _staged_num_entries(ro, rows) == n "Stage $((rows, cols)) is not square: $(_staged_num_entries(ro, rows)) equations, $n unknowns"
-  setsize!(cF, (n, n))
-  setsize!(cR, (n, last(io)))
-  F, R = cF.array, cR.array
-  fill!(F, zero(eltype(F)))
-  fill!(R, zero(eltype(R)))
-
-  oi = 0
-  for i in rows
-    I = oi+1:oi+ro[i+1]-ro[i]
-    # Stage matrix
-    oj = 0
-    for j in cols
-      J = oj+1:oj+co[j+1]-co[j]
-      lhs.touched[i, j] && copyto!(view(F, I, J), lhs.array[i, j])
-      oj = last(J)
-    end
-    # Right-hand side, minus the contributions of the unknowns solved in previous stages
-    _staged_add_rhs!(R, I, io, rhs, i)
-    for j in eachindex(solved)
-      if solved[j] && lhs.touched[i, j]
-        mul!(view(R, I, :), lhs.array[i, j], view(X, co[j]+1:co[j+1], :), -1, 1)
-      end
-    end
-    oi = last(I)
-  end
-
-  f = k.factorize!(F, k.pivot; check = false)
-  @check issuccess(f) "Factorization failed in stage $((rows, cols))"
-  ldiv!(f, R)
-
-  oj = 0
-  for j in cols
-    J = oj+1:oj+co[j+1]-co[j]
-    copyto!(view(X, co[j]+1:co[j+1], :), view(R, J, :))
-    solved[j] = true
-    oj = last(J)
-  end
-  return nothing
-end
-
-_staged_set_output_size!(c::CachedVector, n, m) = setsize!(c, (n,))
-_staged_set_output_size!(c::CachedMatrix, n, m) = setsize!(c, (n, m))
-_staged_num_entries(offsets, blocks) = sum(b -> offsets[b+1] - offsets[b], blocks)
-
-# Bases as input: one block column per input field
-function _staged_add_rhs!(R, I, io, rhs::MatrixBlock, i)
-  for b in axes(rhs.array, 2)
-    rhs.touched[i, b] && copyto!(view(R, I, io[b]+1:io[b+1]), rhs.array[i, b])
-  end
-end
-
-# A function as input: a single column
-function _staged_add_rhs!(R, I, io, rhs::VectorBlock, i)
-  rhs.touched[i] && copyto!(view(R, I, 1), rhs.array[i])
-end
-
-# Offsets of the test, trial and input blocks
-function _staged_offsets_cache(lhs::MatrixBlock, rhs::Union{MatrixBlock,VectorBlock})
-  (zeros(Int, size(lhs, 1) + 1), zeros(Int, size(lhs, 2) + 1), zeros(Int, size(rhs, 2) + 1))
-end
-
-function _staged_offsets!(offsets, lhs::MatrixBlock, rhs::Union{MatrixBlock,VectorBlock})
-  ro, co, io = offsets
-  _staged_block_offsets!(ro, lhs, 1)
-  _staged_block_offsets!(co, lhs, 2)
-  _staged_input_offsets!(io, rhs)
-  return offsets
-end
-
-# Block offsets along dimension `dim`. The patch assembler returns every block allocated
-# with its size, but cell-wise integration leaves the zero blocks untouched, so sizes are
-# read from the touched ones.
-function _staged_block_offsets!(offsets, m::MatrixBlock, dim)
-  offsets[1] = 0
-  for i in axes(m.array, dim)
-    offsets[i+1] = offsets[i] + _staged_block_size(m, dim, i)
-  end
-  return offsets
-end
-
-function _staged_block_size(m::MatrixBlock, dim, i)
-  for j in axes(m.array, 3 - dim)
-    I = (dim == 1) ? CartesianIndex(i, j) : CartesianIndex(j, i)
-    m.touched[I] && return size(m.array[I], dim)
-  end
-  @notimplemented "Cannot find the size of block $i (dimension $dim): it is empty"
-end
-
-_staged_input_offsets!(offsets, rhs::MatrixBlock) = _staged_block_offsets!(offsets, rhs, 2)
-_staged_input_offsets!(offsets, rhs::VectorBlock) = (offsets[1] = 0; offsets[2] = 1; offsets)
