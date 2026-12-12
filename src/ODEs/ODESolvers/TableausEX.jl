@@ -334,6 +334,34 @@ function ButcherTableau(::EXRK_BogackiShampine_4_3, ::Type{T}=Float64) where {T}
 end
 
 ############
+# 5 stages #
+############
+
+"""
+    EXRK_SSP_5_4
+
+5-stage 4th order explicit SSP Runge–Kutta method with SSP coefficient ≈ 1.508.
+
+# References
+J. F. B. M. Kraaijevanger, Contractivity of Runge-Kutta Methods (1991).
+S. J. Ruuth, Global Optimization of Explicit Strong-Stability-Preserving Runge-Kutta Methods (2006).
+"""
+struct EXRK_SSP_5_4 <: TableauName end
+
+function ButcherTableau(::EXRK_SSP_5_4, ::Type{T}=Float64) where {T}
+  matrix = T[
+    0                      0                      0                      0                      0
+    0.39175222657188905833 0                      0                      0                      0
+    0.21766909626116921036 0.36841059305037202075 0                      0                      0
+    0.08269208665781075441 0.13995850219189573938 0.25189177427169263984 0                      0
+    0.06796628363711496324 0.11503469850463199467 0.20703489859738471851 0.54497475022851992204 0
+  ]
+  weights = T[0.14681187608478644956, 0.24848290944497614757, 0.10425883033198029567, 0.27443890090134945681, 0.22600748323690765039]
+  order = 4
+  GenericTableau(matrix, weights, order)
+end
+
+############
 # 7 stages #
 ############
 

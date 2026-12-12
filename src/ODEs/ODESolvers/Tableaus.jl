@@ -320,6 +320,7 @@ const available_tableaus = [
   :EXRK_Ralston_4_4,
   :EXRK_SSP_4_3,
   :EXRK_BogackiShampine_4_3,
+  :EXRK_SSP_5_4,
   :EXRK_Tsitouras_7_5,
   :SDIRK_Euler_1_1,
   :SDIRK_Midpoint_1_2,
