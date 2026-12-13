@@ -22,6 +22,8 @@ using Test
 
 @testset "MomentBasedReferenceFEs" begin include("MomentBasedReferenceFEsTests.jl") end
 
+@testset "FaceDofPermutations" begin include("FaceDofPermutationsTests.jl") end
+
 @testset "LagrangianRefFEs" begin include("LagrangianRefFEsTests.jl") end
 
 @testset "CLagrangianRefFEs" begin include("CLagrangianRefFEsTests.jl") end
@@ -42,6 +44,8 @@ using Test
 
 @testset "WitherdenVincentQuadratures" begin include("WitherdenVincentQuadraturesTests.jl") end
 
+@testset "MomentBasedQuadratures" begin include("MomentBasedQuadraturesTests.jl") end
+
 @testset "RaviartThomasRefFEs" begin include("RaviartThomasRefFEsTests.jl") end
 
 @testset "NedelecRefFEs" begin include("NedelecRefFEsTests.jl") end
@@ -52,7 +56,6 @@ using Test
 
 @testset "ModalC0RefFEs" begin include("ModalC0RefFEsTests.jl") end
 
-#@testset "HHJRefFEs" begin include("HHJRefFEsTests.jl") end
 
 @testset "BDMRefFEs" begin include("BDMRefFEsTests.jl") end
 
@@ -60,6 +63,30 @@ using Test
 
 @testset "CrouzeixRaviartFEs" begin include("CrouzeixRaviartFEsTests.jl") end
 
+@testset "ArgyrisRefFEs" begin include("ArgyrisRefFEsTests.jl") end
+
+@testset "HermiteRefFEs" begin include("HermiteRefFEsTests.jl") end
+
+@testset "MorleyRefFEs" begin include("MorleyRefFEsTests.jl") end
+
+@testset "HHJRefFEs" begin include("HHJRefFEsTests.jl") end
+
+@testset "ReggeRefFEs" begin include("ReggeRefFEsTests.jl") end
+
+@testset "GLSRefFEs" begin include("GLSRefFEsTests.jl") end
+
+@testset "ArnoldWintherNCRefFEs" begin include("ArnoldWintherNCRefFEsTests.jl") end
+
+@testset "ArnoldWintherCRefFEs" begin include("ArnoldWintherCRefFEsTests.jl") end
+
+@testset "MardalTaiWintherRefFEs" begin include("MardalTaiWintherRefFEsTests.jl") end
+
+@testset "SerendipityHdivHcurl" begin include("SerendipityHdivHcurlTests.jl") end
+
+@testset "CartProdRefFEs" begin include("CartProdRefFEsTests.jl") end
+
 @testset "BubbleRefFEs" begin include("BubbleRefFEsTests.jl") end
+
+@testset "RotatingPLambda" begin include("PΛRefFEsTests.jl") end
 
 end # module

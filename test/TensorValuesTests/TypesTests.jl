@@ -692,6 +692,35 @@ t = ThirdOrderTensorValue{2,2,2}(1,2.0,3,4,5,6,7,8)
 t = ThirdOrderTensorValue{2,2,2,Int}(1,2.0,3,4,5,6,7,8)
 @test isa(t,ThirdOrderTensorValue{2,2,2,Int})
 
+# FourthOrderTensorValue alias
+
+a = SArray{Tuple{2,2,2,2}}(1:16...)
+t = FourthOrderTensorValue(a)
+@test isa(t,FourthOrderTensorValue{2,2,2,2,Int,16})
+@test isa(t,HighOrderTensorValue{Tuple{2,2,2,2},Int,4,16})
+@test t === MultiValue(a)
+@test t === FourthOrderTensorValue(1:16...)
+@test t === FourthOrderTensorValue(Tuple(1:16))
+@test t === FourthOrderTensorValue{2}(1:16...)
+@test t === FourthOrderTensorValue{2,2,2,2}(1:16...)
+@test t === FourthOrderTensorValue{2,2,2,2,Int}(1:16...)
+@test t === FourthOrderTensorValue{2,2,2,2,Int,16}(1:16...)
+
+t = FourthOrderTensorValue(1,2.0,(3:16)...)
+@test isa(t, FourthOrderTensorValue{2,2,2,2,Float64})
+
+t = FourthOrderTensorValue{2,2,2,2,Float64}(1:16...)
+@test isa(t, FourthOrderTensorValue{2,2,2,2,Float64})
+
+t = FourthOrderTensorValue(reshape(1:16,2,2,2,2))
+@test isa(t, FourthOrderTensorValue{2,2,2,2,Int})
+
+t = FourthOrderTensorValue{2,1,3,2}(1:12...)
+@test isa(t,FourthOrderTensorValue{2,1,3,2,Int,12})
+
+t = zero(FourthOrderTensorValue{3,3,3,3,Int,81})
+@test isa(t,FourthOrderTensorValue{3,3,3,3,Int,81})
+
 # Fourth order tensor
 
 a = SArray{Tuple{2,2,2,2}}(1:16...)

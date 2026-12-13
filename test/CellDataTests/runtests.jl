@@ -8,6 +8,8 @@ using Test
 
 @testset "DomainContributions" begin include("DomainContributionsTests.jl") end
 
+@testset "MomentBasedQuadratures" begin include("MomentBasedQuadraturesTests.jl") end
+
 @testset "DiracDeltas" begin include("DiracDeltasTests.jl") end
 
 @testset "CellStates" begin include("CellStatesTests.jl") end
@@ -19,5 +21,7 @@ using Test
 @testset "AttachConstraints" begin include("AttachConstraintsTests.jl") end
 
 # @testset "SkeletonCellFieldPair" begin include("SkeletonCellFieldPairTests.jl") end
+
+@testset "DifferentialForms" begin include("DifferentialFormsTests/runtests.jl") end
 
 end # module

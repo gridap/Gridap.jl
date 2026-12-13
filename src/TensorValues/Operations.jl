@@ -85,14 +85,16 @@ Base.iszero(a::MultiValue) = all(iszero.(a.data))
 for op in (:+,:-)
   @eval begin
 
-    function ($op)(a::T) where T<:MultiValue
-      r = map($op, get_indep_components(a))
-      T(r)
+    # `map` over a tuple is not inferred past 32 entries, which high-order gradients reach
+    # quickly (3^4 = 81 in 3D): unroll with `ntuple` instead.
+    function ($op)(a::V) where V<:MultiValue
+      L = num_indep_components(V)
+      V(ntuple(i -> ($op)(indep_comp_getindex(a,i)), Val(L)))
     end
 
     function ($op)(a::V, b::V) where V<:MultiValue
-      r = map(($op), get_indep_components(a), get_indep_components(b))
-      V(r)
+      L = num_indep_components(V)
+      V(ntuple(i -> ($op)(indep_comp_getindex(a,i), indep_comp_getindex(b,i)), Val(L)))
     end
   end
 end
@@ -111,21 +113,9 @@ end
 # Operations with other numbers
 ###############################################################
 
-@generated function _bc(f, a::NTuple{N}, b::Number) where N
-  res = Expr(:tuple)
-  for i in 1:N
-    push!(res.args, :(f(a[$i],b)) )
-  end
-  res
-end
+_bc(f, a::NTuple{N}, b::Number) where N = ntuple(i -> f(a[i],b), Val(N))
 
-@generated function _bc(f, b::Number, a::NTuple{N}) where N
-  res = Expr(:tuple)
-  for i in 1:N
-    push!(res.args, :(f(b,a[$i])) )
-  end
-  res
-end
+_bc(f, a::Number, b::NTuple{N}) where N = ntuple(i -> f(a,b[i]), Val(N))
 
 for op in (:+,:-,:*)
   @eval begin
@@ -144,6 +134,36 @@ for op in (:+,:-,:*)
     end
   end
 end
+
+_bc(f, a::Number, b::NTuple{N}, c::NTuple{N}) where N = ntuple(i -> f(a,b[i],c[i]), Val(N))
+
+_bc(f, a::NTuple{N}, b::Number, c::NTuple{N}) where N = ntuple(i -> f(a[i],b,c[i]), Val(N))
+
+# broadcast the scalar muladd to appropriate components, which is more efficient for conversions
+function muladd(a::Number, b::MultiValue, c::MultiValue)
+  T = _muladd_eltype(a,b,c)
+  _muladd(change_eltype(b,T), change_eltype(c,T), a, b, c)
+end
+function muladd(a::MultiValue, b::Number, c::MultiValue)
+  T = _muladd_eltype(a,b,c)
+  _muladd(change_eltype(a,T), change_eltype(c,T), a, b, c)
+end
+muladd(a::MultiValue, b::MultiValue, c::MultiValue) = a*b + c
+
+@inline _muladd_eltype(a,b,c) =
+  typeof(muladd(zero(eltype(a)), zero(eltype(b)), zero(eltype(c))))
+
+@inline function _muladd(::Type{M}, ::Type{M}, a::Number, b::MultiValue, c::MultiValue) where M<:MultiValue
+  r = _bc(muladd, a, get_indep_components(b), get_indep_components(c))
+  M(r)
+end
+@inline function _muladd(::Type{M}, ::Type{M}, a::MultiValue, b::Number, c::MultiValue) where M<:MultiValue
+  r = _bc(muladd, get_indep_components(a), b, get_indep_components(c))
+  M(r)
+end
+# The two tensors do not store the same independent components, so they must go
+# through the promotion rules of `+`.
+@inline _muladd(::Type{<:MultiValue}, ::Type{<:MultiValue}, a, b, c) = a*b + c
 
 const _AbstractTracelessTensor{D} = Union{SymTracelessTensorValue{D},SkewSymTensorValue{D}}
 _err = "This operation is undefined for traceless tensors"
@@ -538,10 +558,10 @@ the specific functions above if possible), but is used as default generic implem
 
   @assert ( Sa <: Tuple && Sb <: Tuple ) "Ill-defined MultiValue value"
 
-  # check that no tensor is of order 0.
-  if min(Na,Nb) == 0
-    msg =  "Generic $N-contraction only implemented if both tensors are of order ≥ 1,
-      got tensor sizes $Sa and $Sb"
+  # An order-0 tensor can only be contracted if has exactly one component
+  if (iszero(Na) && length(a) != 1) || (iszero(Nb) && length(b) != 1)
+    msg = "Generic $N-contraction requires an order-0 tensor to hold exactly one
+      component, got tensor sizes $Sa and $Sb"
     return :( error($msg) )
   end
 
@@ -586,7 +606,7 @@ the specific functions above if possible), but is used as default generic implem
   for cib in CartesianIndices(Sb_keep) # Julia is column major, last index enumerates first
     for cia in CartesianIndices(Sa_keep)
       summands = [:(a[$cia, $ciC]*b[$ciC, $cib]) for ciC in CartesianIndices(S_contract)]
-      push!(comps, Expr(:call, :+, summands...))
+      push!(comps, reduce((x, y) -> :($x + $y), summands))
     end
   end
   iszero(Nr) ? :( $(comps[1]) ) : :( $V($(comps...)) )
@@ -719,7 +739,7 @@ tensor_contraction(a::MultiValue, b::MultiValue, ia::Int, ib::Int) =
         for (k, pos) in enumerate(Ib)
           b_idx[pos] = ciC[k]
         end
-        push!(summands, :(a[$a_idx...]*b[$b_idx...]) )
+        push!(summands, :(a[$(a_idx...)]*b[$(b_idx...)]) )
       end
       push!(comps, Expr(:call, :+, summands...))
     end
@@ -830,7 +850,7 @@ tensor_contraction(a::MultiValue, i::Int, j::Int) =
       for (k, pos) in enumerate(J)
         a_idx[pos] = ciC[k]
       end
-      push!(summands, :(a[$a_idx...]))
+      push!(summands, :(a[$(a_idx...)]))
     end
     push!(comps, Expr(:call, :+, summands...))
   end
@@ -849,14 +869,75 @@ function cross(a::MultiValue{Tuple{2}}, b::MultiValue{Tuple{2}})
   a[1]b[2] - a[2]b[1]
 end
 
+# Sum of the `(sign, expression)` pairs in `terms`, from left to right.
+function _signed_sum(terms)
+  s, e = first(terms)
+  ex = s > 0 ? e : :(-$e)
+  for (s, e) in Iterators.drop(terms, 1)
+    ex = Expr(:call, s > 0 ? :+ : :-, ex, e)
+  end
+  ex
+end
+
 """
-    cross(a::VectorValue{3}, b::VectorValue{3}) -> VectorValue{3}
-    cross(a::VectorValue{2}, b::VectorValue{2}) -> scalar
+    cross(u::VectorValue{3}, v::VectorValue{3}) -> VectorValue{3}
+    cross(u::VectorValue{2}, v::VectorValue{2}) -> scalar
+    cross(a::MultiValue, b::MultiValue) -> Full rank tensor
     a × b
 
-Cross product of 2D and 3D vector.
+Cross product of 2D and 3D vectors, or the de Boer (1982) generalisation to
+other 3D tensors.
+
+With `ε` the Levi-Civita symbol and implicit summation:
+- `(u × v)[i] = ε[i,j,k] u[j] v[k]`,
+- `(v × A)[i,j] = ε[i,k,l] v[k] A[l,j]`, i.e. `(v × A)·w = v × (A·w)`,
+- `(A × v)[i,j] = ε[j,k,l] A[i,k] v[l]`, i.e. `(A × v)·w = A·(v × w)`,
+- `(A × B)[i,j] = ε[i,k,l] ε[j,m,n] A[k,m] B[l,n]`,
+- `(v × T)[i,J...] = ε[i,k,l] v[k] T[l,J...]`,
+- `(A × T)[i,j,K...] = ε[i,k,l] ε[j,m,n] A[k,m] T[l,n,K...]`,
+where `u`, `v` are vectors, `A`, `B` second order tensors, and `T` a
+higher order tensor. For `T × v` and `T × A`, cross applies to the last indices of `T`.
+
+The product verifies `A × B = B × A`, `cof(A) = (A × A)/2` and `(A × A) ⊙ A = 6det(A)`.
+
+Reference: appendix of Bonet, Gil and Ortigosa (2015),
+[doi:10.1016/j.cma.2014.10.002](https://doi.org/10.1016/j.cma.2014.10.002)
 """
-cross(a::MultiValue, b::MultiValue) = error("Cross product only defined for R2 and R3 vectors of same dimension")
+@generated function cross(a::MultiValue{Sa}, b::MultiValue{Sb}) where {Sa,Sb}
+  sa, sb = Tuple(Sa.parameters), Tuple(Sb.parameters)
+  na, nb = length(sa), length(sb)
+  ε = sorting_sign
+  r3 = 1:3
+  # Components read into local variables, a_i_j = a[i,j], once rather than in each term
+  a_(I...) = Symbol(:a_, join(I, '_'))
+  b_(I...) = Symbol(:b_, join(I, '_'))
+  if na == 1 && nb ≥ 2 && sa[1] == 3 && sb[1] == 3
+    sr = sb
+    comp = I -> [(ε(I[1],k,l), :($(a_(k)) * $(b_(l, I[2:end]...))))
+                 for l in r3 for k in r3 if !iszero(ε(I[1],k,l))]
+  elseif na ≥ 2 && nb == 1 && sa[end] == 3 && sb[1] == 3
+    sr = sa
+    comp = I -> [(ε(I[end],k,l), :($(a_(I[1:end-1]..., k)) * $(b_(l))))
+                 for l in r3 for k in r3 if !iszero(ε(I[end],k,l))]
+  elseif na == 2 && nb ≥ 2 && sa == (3,3) && sb[1:2] == (3,3)
+    sr = sb
+    comp = I -> [(ε(I[1],k,l)*ε(I[2],m,n), :($(a_(k, m)) * $(b_(l, n, I[3:end]...))))
+                 for n in r3 for l in r3 for m in r3 for k in r3 if !iszero(ε(I[1],k,l)*ε(I[2],m,n))]
+  elseif na ≥ 3 && nb == 2 && sb == (3,3) && sa[end-1:end] == (3,3)
+    sr = sa
+    comp = I -> [(ε(I[end-1],k,l)*ε(I[end],m,n), :($(a_(I[1:end-2]..., k, m)) * $(b_(l, n))))
+                 for n in r3 for l in r3 for m in r3 for k in r3 if !iszero(ε(I[end-1],k,l)*ε(I[end],m,n))]
+  else
+    msg = "Cross product not defined between tensors of sizes $sa and $sb: it is defined between " *
+      "R2 or R3 vectors of same dimension, and between 3D tensors if one of them is of order 1 or 2"
+    return :( throw(DimensionMismatch($msg)) )
+  end
+  comps = [_signed_sum(comp(Tuple(I))) for I in CartesianIndices(sr)]
+  V = length(sr) == 2 ? :(TensorValue{3,3}) : :(HighOrderTensorValue{$(Tuple{sr...})})
+  reads_a = [:( $(a_(Tuple(I)...)) = a[$I] ) for I in CartesianIndices(sa)]
+  reads_b = [:( $(b_(Tuple(I)...)) = b[$I] ) for I in CartesianIndices(sb)]
+  Expr(:block, reads_a..., reads_b..., :( $V($(comps...)) ))
+end
 
 ###############################################################
 # Linear Algebra
@@ -949,6 +1030,24 @@ end
 inv(::SkewSymTensorValue{1,T}) where T = TensorValue{1,1}(inv(zero(T)))
 inv(a::SkewSymTensorValue{2}) = (typeof(a))(-inv(a.data[1]))
 inv(a::SkewSymTensorValue{3,T,L}) where {T,L} = SkewSymTensorValue{3,T}(tfill(inv(zero(T)), Val(L)))
+
+"""
+    inv(a::MultiValue{Tuple{D1,D2,D1,D2}})
+
+Inverse with respect to [`⋅²`](@ref double_contraction):
+`a ⋅² a⁻¹ == a⁻¹ ⋅² a == 𝕀`, with `𝕀[i,j,k,l] = δᵢₖδⱼₗ`.
+A `SymFourthOrderTensorValue{D}` is singular for `D` > 1.
+"""
+function inv(a::MultiValue{Tuple{D1,D2,D1,D2}}) where {D1,D2}
+  M = D1*D2
+  m = SMatrix{M,M}(Tuple(get_array(a)))
+  HighOrderTensorValue{Tuple{D1,D2,D1,D2}}(Tuple(inv(m)))
+end
+
+# Minor symmetries imply a ⋅² w == 0 for any skew-symmetric w. Column D+1 = (1,2)
+# equals column 2 = (2,1), so D+1 is the first zero pivot in exact arithmetic.
+inv(a::SymFourthOrderTensorValue{D}) where D = throw(SingularException(D+1))
+inv(a::SymFourthOrderTensorValue{1}) = SymFourthOrderTensorValue{1}(inv(a.data[1]))
 
 """
     eigen(a::MultiValue{Tuple{D,D}})
@@ -1185,7 +1284,7 @@ end
   comps = Expr[]
   for ci in CartesianIndices(Sr)
     a_idx = ntuple(k -> ci[inv_perm[k]], Na)
-    push!(comps, :( a[$a_idx...] ) )
+    push!(comps, :( a[$(a_idx...)] ) )
   end
   :( $V($(comps...)) )
 end
@@ -1256,10 +1355,14 @@ function Base.broadcasted(f, a::VectorValue, b::VectorValue)
   VectorValue(map(f, a.data, b.data))
 end
 
-function Base.broadcasted(f, a::TensorValue, b::TensorValue)
-  TensorValue(map(f, a.data, b.data))
+function Base.broadcasted(f, a::TensorValue{D1,D2}, b::TensorValue{D1,D2}) where {D1,D2}
+  TensorValue{D1,D2}(map(f, a.data, b.data))
 end
 
 function Base.broadcasted(f, a::AbstractSymTensorValue, b::AbstractSymTensorValue)
   SymTensorValue(map(f, a.data, b.data))
+end
+
+function Base.broadcasted(f, a::HighOrderTensorValue{S}, b::HighOrderTensorValue{S}) where S
+  HighOrderTensorValue{S}(map(f, a.data, b.data))
 end

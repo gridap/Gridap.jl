@@ -38,4 +38,8 @@ using Test
 
 @testset "FESpaceReindexing" begin include("FESpaceReindexingTests.jl") end
 
+@testset "RotatingPLambda" begin include("RotatingPLambdaTests/runtests.jl") end
+
+@testset "SerendipityHdivHcurl" begin include("SerendipityHdivHcurlFESpacesTests.jl") end
+
 end # module

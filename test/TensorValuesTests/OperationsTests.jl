@@ -518,6 +518,62 @@ c = s4ot + 0
 r = SymFourthOrderTensorValue(1,0,0, 0,.5,0, 0,0,1)
 @test c == r
 
+# muladd with a scalar (used by generic matrix multiplication in LinearAlgebra)
+
+for x in (a, t, st, qt, sk, s4ot)
+  for α in (2, 2.5)
+    c = muladd(α, x, x)
+    r = α*x + x
+    @test isa(c,typeof(r))
+    @test c == r
+
+    c = muladd(x, α, x)
+    r = x*α + x
+    @test isa(c,typeof(r))
+    @test c == r
+  end
+end
+
+# The two tensors carry different eltypes, so the result eltype comes from
+# promoting all three arguments at once.
+for x in (a, t, st, qt, sk, s4ot)
+  for y in (convert(change_eltype(typeof(x),Float32),x), convert(change_eltype(typeof(x),Float64),x))
+    for α in (2, 2.5, 2.0f0, 2+0im)
+      c = muladd(α, x, y)
+      r = α*x + y
+      @test isa(c,typeof(r))
+      @test c == r
+
+      c = muladd(x, α, y)
+      r = x*α + y
+      @test isa(c,typeof(r))
+      @test c == r
+    end
+  end
+end
+
+c = muladd(2, st, t)
+@test isa(c,TensorValue{3,3,Int})
+@test c == 2*st + t
+
+c = muladd(sk, 2, qt)
+@test isa(c,TensorValue{3,3,Int})
+@test c == sk*2 + qt
+
+A = [1.0 2.0; 3.0 4.0]
+u = [VectorValue(1,2), VectorValue(3,4)]
+r = [VectorValue(7.,10.), VectorValue(15.,22.)]
+@test A*u == r
+@test transpose(A)*u == [VectorValue(10.,14.), VectorValue(14.,20.)]
+@test mul!(similar(r), A, u) == r
+@test mul!(copy(r), A, u, 2, 1) == 3*r
+@test A*[u u] == [r r]
+
+T = [t st; sk qt]
+v = [1.0, 2.0]
+@test T*v == [t + 2*st, sk + 2*qt]
+@test T*[v v] == [T*v T*v]
+
 # Dot product (simple contraction)
 
 a = VectorValue(1,2,3)
@@ -775,7 +831,60 @@ b = VectorValue(3.0,-2.0)
 
 a = VectorValue(4.0,1.0)
 b = VectorValue(3.0,-2.0,1.0)
-@test_throws ErrorException cross(a, b)
+@test_throws DimensionMismatch cross(a, b)
+
+# Tensor cross product (Bonet, Gil and Ortigosa 2015, Appendix)
+
+ε3 = HighOrderTensorValue{Tuple{3,3,3}}(ntuple(n -> sorting_sign(Tuple(CartesianIndices((3,3,3))[n])...), 27))
+A = TensorValue{3,3}(1.,-2.,3.,4.,0.5,6.,-7.,8.,2.)
+B = TensorValue{3,3}(0.,1.,-1.,2.,3.,5.,-4.,1.,2.)
+v = VectorValue(1.,-3.,2.)
+w = VectorValue(2.,1.,-5.)
+H = HighOrderTensorValue{Tuple{3,3,3,3}}(ntuple(n -> sin(n), 81))
+W = HighOrderTensorValue{Tuple{3,3,3}}(ntuple(n -> cos(n), 27))
+I3 = one(A)
+
+# Definitions (A.1), (A.2) and (A.3)
+@test (v × A) ⋅ w ≈ v × (A ⋅ w)
+@test (A × v) ⋅ w ≈ A ⋅ (v × w)
+@test v ⋅ (A × B) ⋅ w ≈ (v × A) ⊙ (B × w)
+AxB = TensorValue{3,3}([sum(ε3[i,k,l]*ε3[j,m,n]*A[k,m]*B[l,n] for k in 1:3, l in 1:3, m in 1:3, n in 1:3) for i in 1:3, j in 1:3])
+@test A × B ≈ AxB
+@test (A × B) isa TensorValue{3,3,Float64}
+
+# Properties (A.5)-(A.14)
+@test A × B == B × A
+@test transpose(A × B) ≈ transpose(A) × transpose(B)
+@test (A × B) ⊙ I3 ≈ (B × I3) ⊙ A ≈ (A × I3) ⊙ B
+@test A × I3 ≈ tr(A)*I3 - transpose(A)
+@test I3 × I3 == 2I3
+@test (A × A) ⊙ A ≈ 6det(A)
+@test (A × A)/2 ≈ det(A)*transpose(inv(A))
+@test (v ⊗ w) × (w ⊗ v) ≈ (v × w) ⊗ (w × v)
+@test v × (A ⋅ w ⊗ v) ≈ (v × A) ⋅ w ⊗ v
+@test v × (A × w) ≈ (v × A) × w
+@test A × (v ⊗ w) ≈ -(v × A × w)
+
+# Symmetric operands, integer components
+As = SymTensorValue{3}(1,2,3,4,5,6)
+Af = TensorValue{3,3}(ntuple(n -> As[n], 9))
+@test As × B ≈ Af × B
+@test As × As == Af × Af
+@test (As × As) isa TensorValue{3,3,Int}
+
+# Higher order tensors: A × T = 𝕏(A) ⋅² T and T × A = T ⋅² 𝕏(A)
+𝕏A = HighOrderTensorValue{Tuple{3,3,3,3}}([sum(ε3[i,k,m]*ε3[j,l,n]*A[m,n] for m in 1:3, n in 1:3) for i in 1:3, j in 1:3, k in 1:3, l in 1:3])
+@test 𝕏A ⋅² B ≈ A × B
+@test A × H ≈ 𝕏A ⋅² H
+@test H × A ≈ H ⋅² 𝕏A
+@test W × A ≈ W ⋅² 𝕏A
+@test A × W ≈ 𝕏A ⋅² W
+@test (A × H) isa HighOrderTensorValue{Tuple{3,3,3,3},Float64}
+
+# Not defined
+@test_throws DimensionMismatch TensorValue{2,2}(1,2,3,4) × TensorValue{2,2}(1,2,3,4)
+@test_throws DimensionMismatch H × H
+@test_throws DimensionMismatch TensorValue{3,2}(1,2,3,4,5,6) × A
 
 # Linear Algebra
 
@@ -844,6 +953,18 @@ sk = SkewSymTensorValue(1,2,3)
 t = TensorValue{2,3}(1:6...)
 @test_throws ErrorException det(t)
 @test_throws ErrorException inv(t)
+
+# Inverse of fourth order tensors w.r.t. ⋅²
+I4 = HighOrderTensorValue(Val(4), Tuple(one(TensorValue{4,4,Int})))
+a = HighOrderTensorValue(Val(4), 1:16...) + 20*I4
+ai = inv(a)
+@test isa(ai, HighOrderTensorValue{NTuple{4,2}})
+@test a ⋅² ai ≈ I4
+@test ai ⋅² a ≈ I4
+
+@test inv(SymFourthOrderTensorValue{1}(4.0)) == SymFourthOrderTensorValue{1}(0.25)
+@test_throws SingularException inv(one(SymFourthOrderTensorValue{2,Float64}))
+@test_throws SingularException inv(one(SymFourthOrderTensorValue{3,Float64}))
 
 # Test eigen function
 t = TensorValue(1.0,2.0,3.0,4.0)
@@ -1347,6 +1468,16 @@ c = a .* b
 
 @test diag(a) == VectorValue(1,4)
 
+a = TensorValue([1. 1. 1.; 2. 2. 2.])
+b = a .* a
+@test b == TensorValue([1. 1. 1.; 4. 4. 4.])
+@test typeof(b) == TensorValue{2,3,Float64,6}
+
+b = TensorValue{2,3,Int}(1,2,3,4,5,6)
+@test typeof(a .* b) == TensorValue{2,3,Float64,6}
+
+c = TensorValue{3,2,Int}(1,2,3,4,5,6)
+@test_throws ErrorException a .* c
 
 a = SymTensorValue(1,2,4)
 b = SymTensorValue(1.,2.,4.)
@@ -1366,6 +1497,18 @@ c = a .* b
 
 a = SkewSymTensorValue(1,2,3)
 @test diag(a) == zero(VectorValue(1:3...))
+
+
+# Componant wise operations on tensor value of order > 2
+a = ThirdOrderTensorValue{1,3,2}(1,2,1,4,2,2)
+b = a .* a
+@test b == ThirdOrderTensorValue{1,3,2}(1,4,1,16,4,4)
+
+b = ThirdOrderTensorValue{1,3,2,Float64}(1,2,3,4,5,6)
+@test typeof(a .* b) == ThirdOrderTensorValue{1,3,2,Float64,6}
+
+c = ThirdOrderTensorValue{1,2,3,Int}(1,2,3,4,5,6)
+@test_throws ErrorException a .* c
 
 # Operation involving empty tensors (check type promotion)
 
@@ -1642,5 +1785,21 @@ test_op_promote(typeof(v  ⊗ v),  ⊗, v,  v)
 test_op_promote(typeof(v  ⊗ st), ⊗, v,  st)
 test_op_promote(typeof(st ⊗ st), ⊗, st, st)
 test_op_promote(typeof(qt ⊗ qt), ⊗, qt, qt)
+
+# + and - of HighOrderTensorValues with more than 32 components are inferred (high-order
+# gradients reach that size quickly)
+h5 = HighOrderTensorValue{Tuple{2,2,2,2,2}}(ntuple(Float64, 32))
+h4 = HighOrderTensorValue{Tuple{3,3,3,3}}(ntuple(Float64, 81))
+for h in (h5, h4)
+  @test (@inferred h + h) == 2h
+  @test iszero(@inferred h - h)
+  @test (@inferred -h) == (-1)*h
+end
+
+# inner of 4th order tensors in 3D (a sum of 81 terms) does not allocate
+inner_allocations(a, b) = @allocated inner(a, b)
+@test inner(h4, h4) == sum(abs2, Tuple(h4))
+inner_allocations(h4, h4)  # compile
+@test inner_allocations(h4, h4) == 0
 
 end # module OperationsTests

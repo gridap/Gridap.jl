@@ -17,7 +17,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added `FourthOrderTensorValue{D1,D2,D3,D4,T,L}`, an alias to `HighOrderTensorValue{Tuple{D1,D2,D3,D4},T,4,L}`, analogous to `ThirdOrderTensorValue`. Since PR [#1367](https://github.com/gridap/Gridap.jl/pull/1367)
+
+## [0.20.12] - 2026-12-01
+
+### Added
+
+- Added compatibility for `NLsolve.jl` v5 and `DocStringExtensions.jl` v0.10. Since PR [#1358](https://github.com/gridap/Gridap.jl/pull/1358).
+- Added support for exporting polynomials of order 3 or more in 1D to VTK. Since PR [#1361](https://github.com/gridap/Gridap.jl/pull/1361).
+- Added `CellField(f::Field, trian, ds::DomainStyle)`, the same `Field` on every cell, and `CellField(f::AbstractArray{<:Field}, trian, ds::DomainStyle)`, one `Field` per cell.
+- Generalised `cross` (`×`) to 3D tensors, the tensor cross product of de Boer (1982) used in Bonet, Gil and Ortigosa (2015): `(A × B)[i,j] = ε[i,k,l] ε[j,m,n] A[k,m] B[l,n]` between second order tensors. Since PR [#1366](https://github.com/gridap/Gridap.jl/pull/1366)
+
+### Fixed
+
+- Uniform `refine(model, n)` of meshes whose cells have a lower dimension than the space, e.g. surfaces in 3D.
+- `change_domain` of `CellField`s is now implemented between an adapted model and its parent when the cells have a lower dimension than the space, e.g. surfaces in 3D. A `CellField` in the `PhysicalDomain` is now moved to the `ReferenceDomain` of a related adapted triangulation without inverting its cell maps.
+- `inner` and the other contractions of tensors with many summands per component (`inner` of 4th order tensors in 3D no longer allocate). Since PR [#1365](https://github.com/gridap/Gridap.jl/pull/1365).
+
+## [0.20.11] - 2026-11-18
+
+### Added
+
+- Implemented arbitrary-order gradients `gradient(f, Val(N))` of fields using forward-mode automatic differentiation. Hand-written kernels still take precedence. Since PR[#1350](https://github.com/gridap/Gridap.jl/pull/1350).
+- Added support for moment-based quadratures and measures on triangulations. Since PR[#1352](https://github.com/gridap/Gridap.jl/pull/1352).
+- Added the serendipity H(div) and H(curl) reference FEs on quadrilaterals and hexahedra, `sdiv`, `scurl`, `trimmed_sdiv` and `trimmed_scurl`. Their prebasis is the new `SerendipityPolyBasis`, also available through `FEEC_poly_basis` with the family `:S` or `:S⁻`. Since PR[#1349](https://github.com/gridap/Gridap.jl/pull/1349).
+- Added `inv` for fourth order tensors `MultiValue{Tuple{D1,D2,D1,D2}}`, the inverse with respect to the double contraction `⋅²`, such that `a ⋅² inv(a) == inv(a) ⋅² a == 𝕀` with `𝕀ᵢⱼₖₗ = δᵢₖδⱼₗ`. Since PR[#1356](https://github.com/gridap/Gridap.jl/pull/1356).
+
+### Fixed
+
+- `+` and `-` of `HighOrderTensorValue`s with more than 32 components are now type-stable. Since PR[#1350](https://github.com/gridap/Gridap.jl/pull/1350).
+- Implemented `Base.muladd` for `MultiValue`'d inputs, optimizing it using fma if an argument is scalar. Since PR[#1347](https://github.com/gridap/Gridap.jl/pull/1347).
+- Raviart–Thomas, Nédélec and BDM now work on non-oriented meshes, except for Nédélec on tetrahedra (one must use `rotating_pλ`, `trimmed_pλ` for that). Since PR[#1349](https://github.com/gridap/Gridap.jl/pull/1349).
+- Fixed `SDIRK_3_3`, the embedded method in `EXRK_BogackiShampine_4_3`, and the order returned by `get_order` and `get_embedded_order` for `DIRK_TRBDF_3_2`, `DIRK_TRX_3_2`, and `SDIRK_4_3`. Since PR[#1354](https://github.com/gridap/Gridap.jl/pull/1354).
+
+### Changed
+
+- Enabled algebraic operations in residual of a linear `TransientFEOperator` when the space of the corresponding time derivative has zero Dirichlet values. Since PR[#1345](https://github.com/gridap/Gridap.jl/pull/1345).
+- `get_vertex_permutations` now returns the full symmetry group of 3D polytopes (24 for `TET`, 48 for `HEX`, 8 for `PYRAMID`, 12 for `WEDGE`) instead of only the identity. Since PR[#1349](https://github.com/gridap/Gridap.jl/pull/1349).
+- Optimized Runge-Kutta methods that satisfy the FSAL property (`DIRK_CrankNicolson_2_2`, `DIRK_LobattoIIIA_2_2`, `SDIRK_3_2`, `DIRK_TRBDF_3_2`, `DIRK_TRX_3_2`, and `EXRK_BogackiShampine_4_3`). Since PR[#1355](https://github.com/gridap/Gridap.jl/pull/1355).
+
+## [0.20.10] - 2026-09-22
+
+### Added
+
+- Since PR[#1335](https://github.com/gridap/Gridap.jl/pull/1335).
+  - New variants (accessible via kwarg `flavor=:BMM`) of the `BarycentricPΛBasis` and `BarycentricPmΛBasis` bases of the PᵣrΛᵏ and P⁻ᵣrΛᵏ spaces. For form order k=1, both flavors of both bases implement a closed-form change-of-basis with respect to relabelling/permutation of the simplex vertices.
+  - Added the associated reference FEs (named `rotating_pλ`, `trimmed_pλ`) which provide H(curl)-conforming FE spaces on meshes with arbitrary simplex ordering (`NonOriented`).
+  - Initial experimental support (API is still unstable) for tensor calculus and Finite Element Exterior Calulus (FEEC): added `ExteriorFormValue`, a `MultiValue` representing alternating K-forms, with pointwise exterior calculus (wedge, interior product, Hodge star, musical isomorphisms, Koszul operator, pullback/pushforward), and lazy `Field` counterparts for some of them.
+  - New experimental extension for Symbolic.jl (API is still unstable): it provides support of symbolic exterior calculus (exterior derivative, codifferential, Lie derivative).
+- Since PR[#1336](https://github.com/gridap/Gridap.jl/pull/1336), new ReferenceFEs added to the library:
+  - Added `ArgyrisRefFE`, the quintic C¹-conforming Argyris triangle. It comes with the new `H2Conformity`, which can be explicitly requested by passing any of `:C1`, `:H2`, `:Hhess`, `:HHess`.
+  - Added `MorleyRefFE`, the quadratic nonconforming Morley triangle.
+  - Added `HHJRefFE`, `ReggeRefFE` and `GLSRefFE`: the Hellan-Herrmann-Johnson, Regge and Gopalakrishnan-Lederer-Schoberl (second kind) triangles, of any degree `r >= 0`, normal-normal, tangential-tangential and normal-tangential continuous respectively.
+  - Added `DubinerBasis`, the L2-orthonormal (Dubiner/Koornwinder) polynomial basis of `P_K` on the reference simplex in any dimension.
+  - Added `ArnoldWintherNCRefFE` and `ArnoldWintherCRefFE`, the nonconforming (15 DoFs, P2-based) and conforming (24 DoFs, P3-based) Arnold-Winther symmetric stress triangles for mixed elasticity. Both are built as constrained subspaces of a larger prebasis, so `length(get_prebasis(reffe)) > num_dofs(reffe)` for them.
+  - Added `MardalTaiWintherRefFE`, the Mardal-Tai-Winther element on triangles (9 DoFs) and tetrahedra (24 DoFs).
+  - Added the missing `product_rule` methods for `⋅` and `outer`.
+  - Added `CartProdRefFE`, the Cartesian product of reference elements sharing a polytope and a value type, stacked along a new last index: `Float64` becomes `VectorValue{K}` and `VectorValue{d}` becomes `TensorValue{d,K}`.
+
+### Fixed
+
+- Fixed `refine` dropping the `map` and `isperiodic` fields of the `CartesianDescriptor` when refining a `CartesianDiscreteModel`. Since PR[#1334](https://github.com/gridap/Gridap.jl/pull/1334).
+
+## [0.20.9] - 2026-08-17
+
+### Added
+
 - Better control of `num_nearest_vertices` for `KDTreeSearch`. Added a new preference `set_num_nearest_vertices` to set a global default for the library. Since PR[#1312](https://github.com/gridap/Gridap.jl/pull/1312).
+- Add AD support for complex-valued DOFs. Since PR[#1325](https://github.com/gridap/Gridap.jl/pull/1325).
+- Added `Base.adjoint` method for `ArrayBlock`. Since PR[#1325](https://github.com/gridap/Gridap.jl/pull/1325).
+
+### Fixed
+
+- Fixed the dof signs flips for Curl-conforming reference FE bases for elements with `change_dof=true`. The signs are now tested for consistency with the `change_dof=false` version. Since PR [#1315](https://github.com/gridap/Gridap.jl/pull/1315).
+- Fixed evaluation of weak forms on empty trians with inverse maps. Since PR[#1316](https://github.com/gridap/Gridap.jl/pull/1316).
+- Fixed getting field type when changing domain on empty adapted triangulations. Since PR [#1326](https://github.com/gridap/Gridap.jl/pull/1326).
+- Fixed broadcasting of operation on `TensorValue{A,B}` components, and added broadcasting to `Third/HighOrderTensorValue`. Since PR [#1331](https://github.com/gridap/Gridap.jl/pull/1331).
+
+### Changed
+- Changed `product_rule` to allow for numbers of `Complex` type. Since PR[#1325](https://github.com/gridap/Gridap.jl/pull/1325).
+- Simplified the type parameters of `BernsteinBasisOnSimplex` and `BarycentricP(m)ΛBasisChanged`. The change of coordinate matrix is always stored, with `Float64` precision. Since PR[#1330](https://github.com/gridap/Gridap.jl/pull/1330).
 
 ## [0.20.8] - 2026-06-01
 

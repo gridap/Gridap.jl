@@ -107,6 +107,29 @@ function CellField(f::AbstractArray{<:Number},trian::Triangulation,domain_style:
   GenericCellField(cell_field,trian,domain_style)
 end
 
+function CellField(f::Field,trian::Triangulation,domain_style::DomainStyle)
+  s = size(get_cell_map(trian))
+  CellField(Fill(f,s),trian,domain_style)
+end
+
+function CellField(f::AbstractArray{<:Field},trian::Triangulation,domain_style::DomainStyle)
+  @check length(f)==num_cells(trian)  """\n
+  You are trying to build a CellField from an array of length $(length(f))
+  on a Triangulation with $(num_cells(trian)) cells. The length of the given array
+  and the number of cells should match.
+  """
+  GenericCellField(f,trian,domain_style)
+end
+
+# A `Field` can be a reference map (shape functions) or a physical one (geometry):
+# no `DomainStyle` is a safe default.
+function CellField(f::Union{Field,AbstractArray{<:Field}},trian::Triangulation)
+  throw(ArgumentError("""
+  The DomainStyle in which the Field(s) are evaluated must be given,
+  `CellField(f,trian,ReferenceDomain())` or `CellField(f,trian,PhysicalDomain())`.
+  """))
+end
+
 function CellField(f::CellField,trian::Triangulation,domain_style::DomainStyle)
   change_domain(f,trian,domain_style)
 end
@@ -294,6 +317,27 @@ function ∇∇(a::CellField)
   else
     cell_map = get_cell_map(get_triangulation(a))
     h = lazy_map(Broadcasting(push_∇∇),cell_∇∇a,cell_map)
+  end
+  similar_cell_field(a,h,get_triangulation(a),DomainStyle(a))
+end
+
+gradient(a::CellField,::Val{1}) = gradient(a)
+gradient(a::CellField,::Val{2}) = ∇∇(a)
+
+"""
+    gradient(a::CellField, Val(N))
+
+`N`-th gradient of `a`, `gradient(a,Val(N))[i₁,…,i_N,c…] = ∂_{i₁}⋯∂_{i_N} a_c`. The reference
+derivatives are computed by the fields themselves or, by default, by forward-mode automatic
+differentiation; the pushforward to the physical domain is implemented for affine cell maps.
+"""
+function gradient(a::CellField,::Val{N}) where N
+  cell_∇ⁿa = lazy_map(Broadcasting(NthGradient{N}()),get_data(a))
+  if DomainStyle(a) == PhysicalDomain()
+    h = cell_∇ⁿa
+  else
+    cell_map = get_cell_map(get_triangulation(a))
+    h = lazy_map(Broadcasting(PushNthGradient{N}()),cell_∇ⁿa,cell_map)
   end
   similar_cell_field(a,h,get_triangulation(a),DomainStyle(a))
 end
@@ -496,7 +540,9 @@ Base.:(∘)(f::Function,g::Tuple{Vararg{Union{Function,CellField}}}) = Operation
 
 # Unary ops
 
-for op in (:symmetric_part,:inv,:det,:abs,:abs2,:+,:-,:tr,:transpose,:adjoint,:grad2curl,:real,:imag,:conj)
+for op in (:symmetric_part,:inv,:det,:abs,:abs2,:+,:-,:tr,:transpose,:adjoint,
+  :grad2curl,:real,:imag,:conj,:hodge_star,:vol_coeff,:to_1form,:from_1form
+)
   @eval begin
     ($op)(a::CellField) = Operation($op)(a)
   end
@@ -504,7 +550,9 @@ end
 
 # Binary ops
 
-for op in (:inner,:outer,:double_contraction,:+,:-,:*,:cross,:dot,:/)
+for op in (:inner,:outer,:double_contraction,:+,:-,:*,:cross,:dot,:/,
+  :interior_product, :sharp, :flat, :∧, :form_inner
+)
   @eval begin
     ($op)(a::CellField,b::CellField) = Operation($op)(a,b)
     ($op)(a::CellField,b::Number) = Operation($op)(a,b)
@@ -665,7 +713,7 @@ for fun in (:change_domain_ref_ref,:change_domain_phys_phys)
         """
       # If the underlying array is Fill it does not matter if we restrict if from
       # the plus or minus side.
-      @check isa(get_array(a.cell_field),Fill)
+      @check isa(get_array(a.cell_field),Fill) msg
       plus = $fun(a,ttrian,sglue,tglue.plus)
       plus
     end
@@ -709,4 +757,13 @@ function (a::SkeletonPair{<:CellField})(x)
 
   Evaluating `n(x)` is not allowed. You need to call either `n.⁺(x)` or `n.⁻(x)`.
   """
+end
+
+################################################################################
+# Differential geometry operators needing derivatives or evaluation point
+
+for diff_op in (:exterior_derivative, :codifferential, :hodge_star_form, :koszul)
+  @eval begin
+    $diff_op(a::CellField) = similar_cell_field(a, lazy_map(Broadcasting($diff_op), get_data(a)))
+  end
 end
