@@ -51,44 +51,26 @@ function FESpaces.hessian(f::Function,uh::MultiFieldFEFunction;ad_type=:monolith
   end
 end
 
-for (op,_op) in ((:gradient,:_gradient),(:jacobian,:_jacobian))
+for (op,_op,fd_op) in ((:gradient,:_gradient,:(ForwardDiff.gradient)),(:jacobian,:_jacobian,:(ForwardDiff.jacobian)))
   @eval begin
 
+    # On each domain, we only differentiate w.r.t. the fields that can be evaluated there.
+    # The others cannot appear in the integrand, so their blocks vanish.
     function multifield_autodiff_split(::typeof($op),f,uh,fuh;tag::GridapADTag=get_ad_level(fuh)+1)
+      contribs = DomainContribution(;ad_level = tag)
       nfields = num_fields(uh)
-      terms = map(Base.OneTo(nfields)) do k
-        # Although technically wrong, we can reuse fuh for each field since
-        # we only use it to extract the triangulations
-        f_k = uk -> f((uh[1:k-1]...,uk,uh[k+1:end]...))
-        FESpaces.$(_op)(f_k,uh[k],fuh;tag)
+      for trian in get_domains(fuh)
+        fuh_t = DomainContribution(trian,get_contribution(fuh,trian))
+        fields = filter(k -> is_change_possible(get_triangulation(uh[k]),trian),1:nfields)
+        isempty(fields) && continue
+        terms = map(fields) do k
+          f_k = uk -> f((uh[1:k-1]...,uk,uh[k+1:end]...))
+          get_contribution(FESpaces.$(_op)(f_k,uh[k],fuh_t;tag),trian)
+        end
+        add_contribution!(contribs,trian,Arrays.autodiff_combine_contributions($fd_op,terms,fields,nfields))
       end
-      return _combine_contributions($op,terms,fuh,tag)
+      return contribs
     end
 
   end
-end
-
-function _combine_contributions(::typeof(gradient),terms,fuh::DomainContribution,tag)
-  contribs = DomainContribution(;ad_level = tag)
-  nfields = length(terms)
-  block_map = BlockMap(nfields,collect(Base.OneTo(nfields)))
-  for trian in get_domains(fuh)
-    sf_contributions = map(Base.Fix2(get_contribution,trian),terms)
-    mf_contribution = lazy_map(block_map,sf_contributions...)
-    add_contribution!(contribs,trian,mf_contribution)
-  end
-  contribs
-end
-
-function _combine_contributions(::typeof(jacobian),terms,fuh::DomainContribution,tag)
-  contribs = DomainContribution(;ad_level = tag)
-  nfields = length(terms)
-  I = [[(CartesianIndex(j),CartesianIndex(j,i)) for j in 1:nfields] for i in 1:nfields]
-  block_map = Arrays.MergeBlockMap((nfields,nfields),I)
-  for trian in get_domains(fuh)
-    sf_contributions = map(Base.Fix2(get_contribution,trian),terms)
-    mf_contribution = lazy_map(block_map,sf_contributions...)
-    add_contribution!(contribs,trian,mf_contribution)
-  end
-  contribs
 end

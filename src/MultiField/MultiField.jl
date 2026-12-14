@@ -28,6 +28,7 @@ import Gridap.Fields: gradient, DIV, ∇∇
 using FillArrays
 using SparseArrays
 using LinearAlgebra
+import ForwardDiff
 using BlockArrays
 
 export num_fields

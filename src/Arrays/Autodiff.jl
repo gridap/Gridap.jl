@@ -133,6 +133,27 @@ function autodiff_array_reindex(i_to_val, j_to_i)
   return j_to_val
 end
 
+#     autodiff_combine_contributions(op,terms,cols,n)
+# 
+# Combines `terms[l]`, the derivatives w.r.t. the block `cols[l]` (out of `n` blocks), into
+# a single block array of derivatives. Blocks that are not in `cols` are left untouched.
+# 
+# - `op == ForwardDiff.gradient`: `terms[l]` are the blocks `cols[l]` of a length-`n` block vector.
+# - `op == ForwardDiff.jacobian`: `terms[l]` are length-`n` block vectors, which become the
+#   block columns `cols[l]` of a `n×n` block matrix.
+# 
+# Used e.g. to merge the +/- sides of a skeleton, or the fields of a multifield.
+function autodiff_combine_contributions(op,terms,cols,n)
+  lazy_map(autodiff_combine_map(op,cols,n),terms...)
+end
+
+autodiff_combine_map(::typeof(ForwardDiff.gradient),cols,n) = BlockMap(n,cols)
+
+function autodiff_combine_map(::typeof(ForwardDiff.jacobian),cols,n)
+  I = [[(CartesianIndex(i),CartesianIndex(i,j)) for i in 1:n] for j in cols]
+  MergeBlockMap((n,n),I)
+end
+
 """
     struct ConfigMap{F,T} <: Map
 
