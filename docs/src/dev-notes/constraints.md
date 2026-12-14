@@ -7,7 +7,7 @@ The initial FESpace may also be a `FESpaceWithLinearConstraints`.
 ## Assumptions
 
 - A constrained dof depends only on master dofs, i.e., only one level of constraints. This can be easily relaxed in the future.
-- Free dofs can be constrained both by free and Dirichlet dofs. Dirichlet dofs can be constrained by Dirichlet dofs only.
+- Both free and Dirichlet dofs can be constrained, and their masters can be free or Dirichlet. A constrained Dirichlet dof takes its value from its masters, i.e. the constraint overrides its Dirichlet value.
 - All constrained dofs belong to the original space. Master dofs will generally also belong to the original space, but they may be external. This allows us to have, e.g.
   - External master Dirichlet dofs, to implement affine constraints.
   - In distributed context, masters may belong to other processors and therefore NOT be local (and thus not belong to the original local space).

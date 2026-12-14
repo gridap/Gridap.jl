@@ -10,8 +10,9 @@
 #  - A constrained dof depends only on master dofs, i.e., only one level of constraints.
 #    This can be easily relaxed in the future.
 #
-#  - We can add constraints to Dirichlet dofs but their masters have to be Dirichlet as well.
-#    However, free dofs can be constrained both by free and Dirichlet.
+#  - Both free and Dirichlet dofs can be constrained, and their masters can be free or Dirichlet.
+#    A constrained Dirichlet dof takes its value from its masters, i.e. the constraint
+#    overrides its Dirichlet value.
 #
 # Notation in this file:
 #
@@ -492,7 +493,6 @@ function _check_constraints(
     for mdof in mdofs
       mDOF = _dof_to_DOF(mdof,n_fmdofs)
       @check mDOF_is_master[mDOF] "Constraints cannot be recursive."
-      @check (dof > 0) || (mdof < 0) "Dirichlet dofs can only be constrained by Dirichlet dofs."
     end
   end
 
