@@ -64,6 +64,7 @@ export LUSolver
 export BackslashSolver
 
 export NonlinearOperator
+export GenericNonlinearOperator
 export residual!
 export residual
 export jacobian!

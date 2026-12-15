@@ -139,6 +139,50 @@ function test_nonlinear_operator(
 
 end
 
+"""
+    struct GenericNonlinearOperator <: NonlinearOperator
+
+    GenericNonlinearOperator(residual!,jacobian!,allocate_residual,allocate_jacobian)
+    GenericNonlinearOperator(residual!,jacobian!,allocate_residual,allocate_jacobian,residual_and_jacobian!)
+
+A `NonlinearOperator` defined by functions, with signatures
+
+- `residual!(b,x) -> b`
+- `jacobian!(A,x) -> A`
+- `allocate_residual(x) -> b`
+- `allocate_jacobian(x) -> A`
+- `residual_and_jacobian!(b,A,x) -> (b,A)`, optional. Defaults to calling `residual!` and
+  `jacobian!`. To be provided when computing both together is cheaper.
+
+The functions are not type parameters, so that solvers are compiled only once for
+all `GenericNonlinearOperator`s.
+"""
+struct GenericNonlinearOperator <: NonlinearOperator
+  residual! :: Function
+  jacobian! :: Function
+  allocate_residual :: Function
+  allocate_jacobian :: Function
+  residual_and_jacobian! :: Function
+end
+
+function GenericNonlinearOperator(residual!,jacobian!,allocate_residual,allocate_jacobian)
+  residual_and_jacobian!(b,A,x) = (residual!(b,x), jacobian!(A,x))
+  GenericNonlinearOperator(
+    residual!,jacobian!,allocate_residual,allocate_jacobian,residual_and_jacobian!
+  )
+end
+
+residual!(b::AbstractVector,op::GenericNonlinearOperator,x::AbstractVector) = op.residual!(b,x)
+jacobian!(A::AbstractMatrix,op::GenericNonlinearOperator,x::AbstractVector) = op.jacobian!(A,x)
+allocate_residual(op::GenericNonlinearOperator,x::AbstractVector) = op.allocate_residual(x)
+allocate_jacobian(op::GenericNonlinearOperator,x::AbstractVector) = op.allocate_jacobian(x)
+
+function residual_and_jacobian!(
+  b::AbstractVector,A::AbstractMatrix,op::GenericNonlinearOperator,x::AbstractVector
+)
+  op.residual_and_jacobian!(b,A,x)
+end
+
 # Mock for testing purposes
 
 struct NonlinearOperatorMock <: NonlinearOperator end
