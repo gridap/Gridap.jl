@@ -10,23 +10,52 @@
 #
 #   r = [r_e; r_r],      J = [J_ee J_er; J_re J_rr].
 #
-# Given the retained dofs x_r, the eliminated dofs are defined implicitly (patch by patch)
-# as the solution of the local nonlinear problems
+# Two strategies can be used to combine Newton's method and static condensation. Both
+# solve the same problem, represented by a `NonlinearStaticCondensationOperator`, and
+# the strategy is selected by the solver:
 #
-#   r_e(x_e(x_r), x_r) = 0,
+#  1. Condense, then linearise (any `NonlinearSolver`):
 #
-# which we solve with any `NonlinearSolver`. This defines the condensed residual
+#     Given the retained dofs x_r, the eliminated dofs are defined implicitly (patch by
+#     patch) as the solution of the local nonlinear problems
 #
-#   R(x_r) := r_r(x_e(x_r), x_r),
+#       r_e(x_e(x_r), x_r) = 0,
 #
-# a nonlinear operator acting on the retained dofs only. By the implicit function theorem,
-# its exact jacobian is the Schur complement
+#     which we solve with any `NonlinearSolver`. This defines the condensed residual
 #
-#   dR/dx_r = J_rr - J_re J_ee⁻¹ J_er.
+#       R(x_r) := r_r(x_e(x_r), x_r),
 #
-# The condensed nonlinear problem R(x_r) = 0 is then solved with any `NonlinearSolver`.
-# At convergence, both r_r = 0 and r_e = 0, i.e we have solved the full nonlinear problem.
+#     a nonlinear operator acting on the retained dofs only. By the implicit function
+#     theorem, its exact jacobian is the Schur complement
 #
+#       dR/dx_r = J_rr - J_re J_ee⁻¹ J_er.
+#
+#     The condensed nonlinear problem R(x_r) = 0 is then solved with the given solver.
+#     At convergence, both r_r = 0 and r_e = 0, i.e we have solved the full problem.
+#
+#  2. Linearise, then condense (`CondensedNewtonSolver`):
+#
+#     Apply Newton's method to the full problem r(x) = 0, and use static condensation
+#     to solve the linearised systems
+#
+#       [J_ee J_er] [Δx_e]     [r_e]
+#       [J_re J_rr] [Δx_r] = - [r_r]
+#
+#     i.e we solve the condensed system for the retained increment
+#
+#       (J_rr - J_re J_ee⁻¹ J_er) Δx_r = - (r_r - J_re J_ee⁻¹ r_e)
+#
+#     and recover the eliminated increment patch-wise by backward substitution
+#
+#       Δx_e = - J_ee⁻¹ (r_e + J_er Δx_r).
+#
+#     The iterates are exactly the ones of Newton's method on the full (uncondensed)
+#     problem, but only the condensed system is ever assembled and factorised globally.
+#     There are no local nonlinear solves: r_e = 0 only holds at convergence.
+#
+
+############################################################################################
+# NonlinearStaticCondensationOperator
 
 """
     struct NonlinearStaticCondensationOperator <: FEOperator
@@ -35,15 +64,49 @@ Nonlinear `FEOperator` on a 2-block multifield space `X = X_e × X_r`, where the
 eliminated dofs (first block) are statically condensed onto the retained dofs
 (second block) patch-by-patch.
 
+## Constructors:
+
+    NonlinearStaticCondensationOperator(ptopo,res,jac,trial,test;local_solver))
+    NonlinearStaticCondensationOperator(ptopo,res,trial,test;local_solver))
+
+Creates a `NonlinearStaticCondensationOperator` from a residual `res(uh,vh)` and
+jacobian `jac(uh,duh,vh)`, both defined on the full multifield spaces. If the jacobian
+is not provided, it is computed using AD.
+
+The trial and test spaces must have a `BlockMultiFieldStyle{2}`, with the
+eliminated fields in the first block and the retained fields in the second block.
+
+The `local_solver` kwarg is a `NonlinearSolver` used to solve the local problems at 
+every evaluation of the condensed residual and jacobian.
+Since local problems are uncoupled, the local solver acts on all patches simultaneously
+(the jacobian of the local problems is block-diagonal).
+The default is `NLSolver(LUSolver();method=:newton,ftol=1.e-10,iterations=20`.
+
+## Solve
+
 Like the linear [`StaticCondensationOperator`](@ref), the operator is defined on the
-full spaces and the condensation happens within `solve!`: The given nonlinear solver
-acts on the retained dofs only, solving the condensed problem
+full spaces and the condensation happens within `solve!`. The solver selects one of
+two strategies:
 
-    R(x_r) = r_r(x_e(x_r),x_r) = 0,    dR/dx_r = J_rr - J_re J_ee⁻¹ J_er
+- **Condense, then linearise**, with any `NonlinearSolver`: The solver acts on the
+  retained dofs only, solving the condensed problem
 
-where, at every evaluation, the eliminated dofs `x_e(x_r)` are obtained by solving the
-local problems `r_e(x_e,x_r) = 0` with `local_solver`. The eliminated dofs computed in
-the last evaluation are used as initial guess for the local solves of the next one.
+      R(x_r) = r_r(x_e(x_r),x_r) = 0,    dR/dx_r = J_rr - J_re J_ee⁻¹ J_er
+
+  where, at every evaluation, the eliminated dofs `x_e(x_r)` are obtained by solving the
+  local problems `r_e(x_e,x_r) = 0` with `local_solver`. The eliminated dofs computed in
+  the last evaluation are used as initial guess for the local solves of the next one.
+
+- **Linearise, then condense**, with a [`CondensedNewtonSolver`](@ref): Newton's method
+  on the full problem, where the linearised systems are solved by static condensation.
+  There are no local nonlinear solves, i.e `local_solver` is not used.
+
+    op = NonlinearStaticCondensationOperator(ptopo,res,jac,trial,test)
+    uh, cache = solve!(zero(trial),NewtonRaphsonSolver(LUSolver(),1.e-10,20),op) # Condense, then linearise
+    uh, cache = solve!(zero(trial),CondensedNewtonSolver(LUSolver()),op)         # Linearise, then condense
+
+In both cases, only systems on the retained dofs are assembled and solved globally, and
+the solution `uh` is the full multifield solution.
 
 `residual(op,uh)` returns the full (uncondensed) residual `[r_e; r_r]`. The full
 jacobian is never assembled.
@@ -58,28 +121,6 @@ struct NonlinearStaticCondensationOperator <: FEOperator
   local_solver :: NonlinearSolver
 end
 
-"""
-    NonlinearStaticCondensationOperator(ptopo,res,jac,trial,test;local_solver=NLSolver(LUSolver();method=:newton,ftol=1.e-10,iterations=20))
-    NonlinearStaticCondensationOperator(ptopo,res,trial,test;local_solver=NLSolver(LUSolver();method=:newton,ftol=1.e-10,iterations=20))
-
-Creates a `NonlinearStaticCondensationOperator` from a residual `res(uh,vh)` and
-jacobian `jac(uh,duh,vh)`, both defined on the full multifield spaces. If the jacobian
-is not provided, it is computed using AD.
-
-The trial and test spaces must have a `BlockMultiFieldStyle{2}`, with the
-eliminated fields in the first block and the retained fields in the second block.
-
-Keyword arguments:
-
-- `local_solver`: `NonlinearSolver` used to solve the local problems at every evaluation
-  of the condensed residual and jacobian.
-  Since local problems are uncoupled, the local solver acts on all patches simultaneously
-  (the jacobian of the local problems is block-diagonal).
-  The default is Newton's method with an absolute tolerance on the max-norm of the local
-  residual. Note that `NewtonRaphsonSolver` is not a good default, since it uses a relative
-  tolerance w.r.t the initial residual: local problems are usually solved starting from an
-  (almost) converged state, for which a relative tolerance cannot be reached.
-"""
 function NonlinearStaticCondensationOperator(
   ptopo,
   res :: Function,
@@ -126,7 +167,7 @@ end
 FESpaces.get_trial(op::NonlinearStaticCondensationOperator) = op.trial
 FESpaces.get_test(op::NonlinearStaticCondensationOperator) = op.test
 
-# Solve
+# Condense, then linearise
 
 function Algebra.solve!(uh,solver::NonlinearFESolver,op::NonlinearStaticCondensationOperator,::Nothing)
   solve!(uh,solver,op,(nothing,nothing))
@@ -225,15 +266,19 @@ function _local_jacobian_data(op::NonlinearStaticCondensationOperator,uh)
   return ([patch_J_ee,],[_patch_rows(op,1),],[_patch_cols(op,1),])
 end
 
-# Patch-wise tuples (J_rr - J_re J_ee⁻¹ J_er, r_r - J_re J_ee⁻¹ r_e)
-function _patch_condensation(op::NonlinearStaticCondensationOperator,uh)
+# Patch-wise tuples (J,r), with J and r the 2x2 and 2 block arrays of the patch
+function _patch_linearisation(op::NonlinearStaticCondensationOperator,uh)
   du = get_trial_fe_basis(op.trial)
   v = get_fe_basis(op.test)
   data = FESpaces.collect_patch_cell_matrix_and_vector(
     op.patch_assem,op.trial,op.test,op.jac(uh,du,v),op.res(uh,v)
   )
-  patch_matvecs = assemble_matrix_and_vector(op.patch_assem,data)
-  return lazy_map(StaticCondensationMap(),patch_matvecs)
+  return assemble_matrix_and_vector(op.patch_assem,data)
+end
+
+# Patch-wise tuples (J_rr - J_re J_ee⁻¹ J_er, r_r - J_re J_ee⁻¹ r_e)
+function _patch_condensation(op::NonlinearStaticCondensationOperator,uh)
+  lazy_map(StaticCondensationMap(),_patch_linearisation(op,uh))
 end
 
 # J_rr - J_re J_ee⁻¹ J_er
@@ -246,4 +291,78 @@ end
 function _condensed_data(op::NonlinearStaticCondensationOperator,uh)
   matvecdata = ([_patch_condensation(op,uh),],[_patch_rows(op,2),],[_patch_cols(op,2),])
   return (matvecdata, ([],[],[]), ([],[]))
+end
+
+############################################################################################
+# CondensedNewtonSolver (linearise, then condense)
+
+"""
+    struct CondensedNewtonSolver <: FESolver
+
+    CondensedNewtonSolver(ls::LinearSolver=LUSolver();tol=1.e-10,max_iters=20,verbose=false)
+
+Solver for a [`NonlinearStaticCondensationOperator`](@ref), implementing the *linearise,
+then condense* strategy: Newton's method on the full problem, where the linearised
+systems are solved by static condensation. See [`NonlinearStaticCondensationOperator`](@ref)
+for the setting, and for the alternative strategy (*condense, then linearise*).
+
+    op = NonlinearStaticCondensationOperator(ptopo,res,jac,trial,test)
+    uh, cache = solve!(zero(trial),CondensedNewtonSolver(LUSolver()),op)
+
+At every iteration, the condensed system
+
+    (J_rr - J_re J_ee⁻¹ J_er) Δx_r = - (r_r - J_re J_ee⁻¹ r_e)
+
+is solved with the linear solver `ls`, and the eliminated increment is recovered
+patch-wise as `Δx_e = - J_ee⁻¹ (r_e + J_er Δx_r)`. The iterates are the ones of Newton's
+method on the full (uncondensed) problem.
+"""
+struct CondensedNewtonSolver <: FESolver
+  ls :: LinearSolver
+  tol :: Float64
+  max_iters :: Int
+  verbose :: Bool
+end
+
+function CondensedNewtonSolver(ls::LinearSolver=LUSolver();tol=1.e-10,max_iters=20,verbose=false)
+  CondensedNewtonSolver(ls,tol,max_iters,verbose)
+end
+
+function Algebra.solve!(uh,solver::CondensedNewtonSolver,op::NonlinearStaticCondensationOperator,cache)
+  x = get_free_dof_values(uh)
+  elim, ret = op.assem.block_assemblers[1,1], op.assem.block_assemblers[2,2]
+
+  if isnothing(cache)
+    A, b = assemble_matrix_and_vector(ret,_condensed_data(op,uh))
+    ns = numerical_setup(symbolic_setup(solver.ls,A),A)
+    r = allocate_residual(op,uh)
+    cache = (; A, b, ns, r, dx = similar(r), residuals = Float64[])
+  end
+  A, b, ns, r, dx, residuals = cache
+  dx_e, dx_r = blocks(dx)
+  empty!(residuals)
+
+  for iter in 0:solver.max_iters
+    xh = FEFunction(op.trial,x)
+    residual!(r,op,xh)
+    err = maximum(abs,r)
+    push!(residuals,err)
+    solver.verbose && println("  CondensedNewton: iter $iter, ‖r‖∞ = $err")
+    (err < solver.tol) && return xh, cache
+    (iter == solver.max_iters) && error(
+      "CondensedNewtonSolver failed to converge in $(solver.max_iters) iterations. Final residual: $err"
+    )
+
+    # Condensed system, solved for dx_r = -Δx_r:
+    #   (J_rr - J_re J_ee⁻¹ J_er) dx_r = r_r - J_re J_ee⁻¹ r_e
+    assemble_matrix_and_vector!(A,b,ret,_condensed_data(op,xh))
+    numerical_setup!(ns,A)
+    solve!(dx_r,ns,b)
+
+    # Backward substitution, for dx_e = -Δx_e:
+    #   dx_e = J_ee⁻¹ (r_e - J_er dx_r)
+    backward_static_condensation!(dx_e,elim,op.patch_assem,_patch_linearisation(op,xh),dx_r)
+
+    x .-= dx
+  end
 end

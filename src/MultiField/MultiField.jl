@@ -44,6 +44,7 @@ export BlockMultiFieldStyle
 
 export StaticCondensationOperator
 export NonlinearStaticCondensationOperator
+export CondensedNewtonSolver
 
 include("MultiFieldCellFields.jl")
 

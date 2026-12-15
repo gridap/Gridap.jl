@@ -38,7 +38,15 @@ module HDGHyperelasticityTests
 # Dirichlet conditions are imposed strongly on û (instead of weakly as in Eq. (13d)).
 #
 # The cell unknowns (L,P,u) are eliminated patch-wise (here, one patch per cell), so the
-# global Newton iterations only involve the face unknowns û.
+# global systems only involve the face unknowns û. The problem is solved with the two
+# strategies for combining Newton's method and static condensation:
+#
+#  1. Condense, then linearise: any `NonlinearSolver`. Newton on the face unknowns,
+#     with local nonlinear solves for the cell unknowns at every evaluation.
+#  2. Linearise, then condense: `CondensedNewtonSolver`. Newton on the full problem,
+#     where the linearised systems are solved by static condensation.
+#
+# Both strategies solve the same discrete problem, so they converge to the same solution.
 #
 # Note on Gridap conventions:
 #   - (∇u)ᵢⱼ = ∂ᵢuⱼ, so our L is the transpose of the reference's F - I, i.e F = I + Lᵀ.
@@ -112,8 +120,15 @@ function solve_hdg_hyperelasticity(n_cells,order)
   # Jacobian computed with AD
   op = NonlinearStaticCondensationOperator(ptopo,res,X,Y)
 
+  # Strategy 1: Condense, then linearise
   nls = NewtonRaphsonSolver(LUSolver(),1.e-10,20)
   xh, _ = solve!(zero(X),nls,op)
+
+  # Strategy 2: Linearise, then condense
+  cns = CondensedNewtonSolver(LUSolver();tol=1.e-10,max_iters=20)
+  xh_cns, _ = solve!(zero(X),cns,op)
+  @test maximum(abs,get_free_dof_values(xh) - get_free_dof_values(xh_cns)) < 1.e-8
+
   Lh, Ph, uh, ûh = xh
 
   eu = uh - u_ex
