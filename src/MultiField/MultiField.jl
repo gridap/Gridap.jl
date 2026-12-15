@@ -43,6 +43,7 @@ export ConsecutiveMultiFieldStyle
 export BlockMultiFieldStyle
 
 export StaticCondensationOperator
+export NonlinearStaticCondensationOperator
 
 include("MultiFieldCellFields.jl")
 
@@ -55,6 +56,8 @@ include("BlockSparseMatrixAssemblers.jl")
 include("PatchAssemblers.jl")
 
 include("StaticCondensationOperators.jl")
+
+include("NonlinearStaticCondensationOperators.jl")
 
 include("MultiFieldAutodiff.jl")
 

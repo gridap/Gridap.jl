@@ -24,4 +24,6 @@ end
 
 @testset "StaticCondensation" begin include("StaticCondensationTests.jl") end
 
+@testset "NonlinearStaticCondensation" begin include("NonlinearStaticCondensationTests.jl") end
+
 end # module

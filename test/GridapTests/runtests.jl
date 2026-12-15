@@ -32,6 +32,7 @@ end
   @time @testset "Elasticity - HHO (mixed order)" begin include("HHOMixedElasticity.jl") end
   @time @testset "Stokes - HHO (mixed order)" begin include("HHOMixedStokes.jl") end
   @time @testset "Stokes - HHO polytopal (mixed order)" begin include("HHOMixedStokesPolytopal.jl") end
+  @time @testset "Hyperelasticity - HDG" begin include("HDGHyperelasticityTests.jl") end
 end
 
 @time @testset "SurfaceCoupling" begin include("SurfaceCouplingTests.jl") end
