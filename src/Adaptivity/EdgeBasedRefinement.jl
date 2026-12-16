@@ -600,16 +600,21 @@ function _get_red_refined_connectivity(p::Polytope)
     conn_ptrs = Int32[1,4,7,10,13]
     return polys, cell_type, Table(conn_data,conn_ptrs)
   elseif p == TET
+    # Bey (1995), "Tetrahedral grid refinement": the inner octahedron is always split along the
+    # diagonal joining the midpoints of edges (1,3) and (2,4), nodes 6 and 9. With this local
+    # numbering of the children, successive refinements of any TET produce at most 3 similarity
+    # classes. The 1st and 3rd vertices of two children are swapped w.r.t. Bey, which gives the
+    # same meshes and preserves the orientation of the parent.
     polys     = [TET]
     cell_type = Int32[1,1,1,1,1,1,1,1]
     conn_data = Int32[1,5,6,8,
                       5,2,7,9,
                       6,7,3,10,
                       8,9,10,4,
-                      5,7,10,9,
-                      8,5,10,9,
-                      5,10,7,6,
-                      8,10,5,6]
+                      5,6,8,9,
+                      7,6,5,9,
+                      6,8,9,10,
+                      9,7,6,10]
     conn_ptrs = Int32[1,5,9,13,17,21,25,29,33]
     return polys, cell_type, Table(conn_data,conn_ptrs)
   elseif p == QUAD
