@@ -2,6 +2,7 @@ module EdgeBasedRefinementTests
 
 using Test
 using Gridap
+using Gridap.Arrays
 using Gridap.Geometry
 using Gridap.CellData
 using Gridap.Adaptivity
