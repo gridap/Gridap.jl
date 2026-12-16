@@ -576,7 +576,7 @@ function restrict(topo::GridTopology,parent_cell_to_mask::AbstractVector{Bool})
 end
 
 """
-    compute_graph(topo::GridTopology, d_node::Integer, d_edge::Integer; self_loops=true, Tv=Int8)
+    compute_graph(topo::GridTopology, d_node::Integer, d_edge::Integer; self_loops=true, Tv=Int32)
 
 Computes the adjacency graph between the `d_node` entities w.r.t the `d_edge` entities. The 
 graph is returned as a sparse matrix, where nonzero entries indicate an adjacency between the nodes.
@@ -589,14 +589,14 @@ For instance for a D-dimensional topology and pairs `(d_node,d_edge)` we have:
 Weights are defaulted to `one(Tv)`. If `self_loops` is `true`, self-loops (diagonal entries) are included in the graph.
 
 """
-function compute_graph(topo::GridTopology, d_node::Integer, d_edge::Integer; self_loops=true, Tv=Int8)
+function compute_graph(topo::GridTopology, d_node::Integer, d_edge::Integer; self_loops=true, Tv=Int32)
   edge_to_nodes = Geometry.get_faces(topo, d_edge, d_node)
   node_to_edges = Geometry.get_faces(topo, d_node, d_edge)
   compute_graph(node_to_edges, edge_to_nodes; self_loops, Tv)
 end
 
 function compute_graph(
-  node_to_edges::Table,edge_to_nodes::Table;Tv=Int8,self_loops=false
+  node_to_edges::Table,edge_to_nodes::Table;Tv=Int32,self_loops=false
 )
   nodes = eachindex(node_to_edges)
   node_to_lnode = eachindex(node_to_edges)
@@ -609,7 +609,7 @@ function compute_graph(
   nodes,node_to_edges::Table,edge_to_nodes::Table;
   node_to_lnode = Dict{Int32,Int32}(n => i for (i,n) in enumerate(nodes)),
   self_loops=true,
-  Tv = Int8,
+  Tv = Int32,
 )
   ndata = 0
   for node in nodes

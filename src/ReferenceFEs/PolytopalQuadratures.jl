@@ -85,16 +85,26 @@ function Arrays.return_cache(::PQuadWeightsMap, q::PolytopalQuadrature)
   return CachedArray(similar(w,(length(w)*length(conn))))
 end
 
-function Arrays.evaluate!(cache,::PQuadWeightsMap, q::PolytopalQuadrature)
+function Arrays.evaluate!(cache,::PQuadWeightsMap, q::PolytopalQuadrature{D,Dp,T}) where {D,Dp,T}
   conn, coords = q.conn, q.coords
 
   w = get_weights(q.quad)
   setsize!(cache,(length(w)*length(conn),))
   z = cache.array
 
+  # Signed measure of a simplex. The simplices of a non-convex polytope can overlap, the
+  # ones lying outside of it having the opposite orientation: signed weights cancel them.
+  # Embedded simplices (D < Dp) have no orientation, and keep the unsigned measure.
+  @inline function signed_meas(verts)
+    J = affine_map(ntuple(i -> coords[verts[i]], Val(D+1))).gradient
+    return (D == Dp) ? det(J) : meas(J)
+  end
+  # Global sign, such that the measure of the polytope is positive
+  s = ifelse(sum(signed_meas, conn; init=zero(T)) < 0, -1, 1)
+
   nw = length(w)
   for (k,verts) in enumerate(conn)
-    dV = meas(affine_map(Tuple(coords[verts])).gradient)
+    dV = s * signed_meas(verts)
     z[(k-1)*nw+1:k*nw] .= w .* dV
   end
   return z

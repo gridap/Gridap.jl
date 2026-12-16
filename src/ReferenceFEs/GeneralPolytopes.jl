@@ -134,20 +134,16 @@ end
 
 function Polygon(p::Polytope{2},vertices::AbstractVector{<:Point};kwargs...)
   if p == TRI
-    e_v_graph = [[2,3],[3,1],[1,2]]
-    perm = [1,2,3]
+    perm = Int32[1,2,3]
+    e_v_graph = [Int32[2,3],Int32[3,1],Int32[1,2]]
   elseif p == QUAD
-    e_v_graph = [[2,3],[4,1],[1,4],[3,2]]
-    perm = [1,2,4,3]
+    perm = Int32[1,2,4,3]
+    e_v_graph = [Int32[2,4],Int32[3,1],Int32[4,2],Int32[1,3]]
   else
     @notimplemented
   end
-  vertices = map(Reindex(vertices),perm)
-  e_v_graph = map(Reindex(e_v_graph),perm)
-  e_v_graph = map(i->replace(i, Dict(perm .=> 1:length(perm))...),e_v_graph)
-  e_v_graph = map(i->Int32.(i),e_v_graph)
   data = generate_polytope_data(p;kwargs...)
-  Polygon(vertices,e_v_graph,data)
+  Polygon(vertices[perm],e_v_graph,data)
 end
 
 function Polygon(vertices::AbstractVector{<:Point};kwargs...)
@@ -702,13 +698,13 @@ function generate_facet_to_vertices(poly::Polygon)
   T
 end
 
-function Base.copy(poly::Polyhedron)
-  vertices = get_vertex_coordinates(poly)
-  graph = get_graph(poly)
+function Base.copy(poly::GeneralPolytope{D}) where D
+  vertices = copy(get_vertex_coordinates(poly))
+  graph = deepcopy(get_graph(poly))
   open = isopen(poly)
   data = get_metadata(poly)
   data = !isnothing(data) ? copy(data) : nothing
-  Polyhedron(vertices,graph,open,data)
+  GeneralPolytope{D}(vertices,graph,open,data)
 end
 
 function simplexify_interior(p::Polygon)
@@ -870,6 +866,22 @@ end
 
 compute_orientation(p::Polygon) = signed_area(p) > 0
 compute_orientation(p::Polyhedron) = signed_volume(p) > 0
+
+flip_orientation(p::GeneralPolytope) = flip_orientation!(copy(p))
+
+function flip_orientation!(p::Polygon)
+  reverse!(get_vertex_coordinates(p))
+  return p
+end
+
+function flip_orientation!(p::Polyhedron)
+  @check !any(I -> isassigned(p.n_m_to_nface_to_mfaces,I), eachindex(p.n_m_to_nface_to_mfaces)) """
+    flip_orientation!: the faces of the polyhedron have already been computed (and cached).
+    Use flip_orientation, which returns a new polyhedron.
+  """
+  foreach(reverse!, get_graph(p))
+  return p
+end
 
 # Admissible permutations for Polygons are the ones that
 # preserve the orientation of the circular graph that defines it.
@@ -1203,12 +1215,12 @@ function extrude(p::Polygon; zmin = 0.0, zmax = 1.0)
   )
   # Graph
   nv = num_vertices(p)
-  graph_2D = get_graph(p)
   graph_3D = Vector{Vector{Int32}}(undef, 2*nv)
   for v in 1:nv
-    vprev, vnext = graph_2D[v]
-    graph_3D[v] = Int32[vprev, vnext, v+nv]
-    graph_3D[v+nv] = Int32[vprev+nv, v, vnext+nv]
+    vprev = ifelse(v == 1, nv, v-1)
+    vnext = ifelse(v == nv, 1, v+1)
+    graph_3D[v] = Int32[vnext, vprev, v+nv]
+    graph_3D[v+nv] = Int32[vnext+nv, v, vprev+nv]
   end
   return Polyhedron(coords_3D, graph_3D)
 end

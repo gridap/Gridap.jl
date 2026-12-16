@@ -241,7 +241,7 @@ Pages   = ["/Quadratures.jl"]
 ```@autodocs
 Modules = [ReferenceFEs,]
 Order   = [:type, :constant, :macro, :function]
-Pages   = ["TensorProductQuadratures.jl","DuffyQuadratures.jl","StrangQuadratures.jl","XiaoGimbutasQuadratures.jl","WitherdenVincentQuadratures.jl"]
+Pages   = ["TensorProductQuadratures.jl","DuffyQuadratures.jl","StrangQuadratures.jl","XiaoGimbutasQuadratures.jl","WitherdenVincentQuadratures.jl","MomentBasedQuadratures.jl"]
 ```
 
 ## ReferenceFEs

@@ -45,6 +45,47 @@ model = CartesianDiscreteModel((0,1,0,1,0,1),(2,2,2))
 pmodel = Geometry.PolytopalDiscreteModel(model)
 test_model(pmodel)
 
+# 3D polytopal models are positively oriented: positive volumes, outward normals
+# (∫_∂Ω x⋅n = 3|Ω|) and exact volumes, also for non-convex cells (signed quadrature weights).
+function test_orientation(model)
+  @test all(p -> ReferenceFEs.signed_volume(p) > 0, get_polytopes(model))
+  Γ = Boundary(model)
+  @test sum(∫(get_normal_vector(Γ)⋅identity)Measure(Γ,2)) ≈ 3
+  @test sum(∫(1)Measure(Triangulation(model),2)) ≈ 1
+end
+
+# Simplexify gives tets of both orientations: the negative ones are flipped,
+# and the face labels still match the original faces.
+tmodel = simplexify(model)
+ptmodel = Geometry.PolytopalDiscreteModel(tmodel)
+test_model(ptmodel)
+test_orientation(ptmodel)
+for d in 0:3
+  old_f2v, new_f2v = get_faces(get_grid_topology(tmodel),d,0), get_faces(get_grid_topology(ptmodel),d,0)
+  old_face = Dict(sort(old_f2v[i]) => i for i in 1:length(old_f2v))
+  new_to_old = [old_face[sort(new_f2v[i])] for i in 1:length(new_f2v)]
+  @test get_face_entity(get_face_labeling(ptmodel),d) == get_face_entity(get_face_labeling(tmodel),d)[new_to_old]
+end
+
+# 3D median dual: on tets, |D_v| = Σ_{c ∋ v} |c|/4, and all faces are planar
+for model3 in (simplexify(model), model)
+  vmodel = Geometry.voronoi(model3)
+  test_model(vmodel)
+  test_orientation(vmodel)
+  topo, vtopo = get_grid_topology(model3), get_grid_topology(vmodel)
+  @test num_cells(vmodel) == num_faces(topo,0)
+  @test sum((-1)^d*num_faces(vtopo,d) for d in 0:3) == 1
+  cvol = map(ReferenceFEs.signed_volume, get_polytopes(Geometry.PolytopalDiscreteModel(model3)))
+  nv = num_vertices(first(get_polytopes(model3)))
+  vol = map(ReferenceFEs.signed_volume, get_polytopes(vmodel))
+  @test vol ≈ [sum(cvol[get_faces(topo,0,3)[v]])/nv for v in 1:num_cells(vmodel)]
+  X, f2v = get_vertex_coordinates(vtopo), get_faces(vtopo,2,0)
+  @test all(f2v) do f
+    n = ReferenceFEs._newell_normal(X,f)
+    all(i -> abs(n⋅(X[i]-X[f[1]])) < 1e-12, f)
+  end
+end
+
 # IO
 
 model = CartesianDiscreteModel((0,1,0,1),(2,2))

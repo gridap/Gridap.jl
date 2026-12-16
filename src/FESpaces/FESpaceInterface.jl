@@ -184,10 +184,7 @@ end
 """
 """
 function get_trial_fe_basis(f::FESpace)
-  v = get_fe_basis(f)
-  cell_v = get_data(v)
-  cell_u = lazy_map(transpose,cell_v)
-  similar_fe_basis(v,cell_u,get_triangulation(v),TrialBasis(),DomainStyle(v))
+  as_trial_fe_basis(get_fe_basis(f))
 end
 
 function get_cell_shapefuns_trial(f::FESpace)
@@ -214,6 +211,35 @@ Has traits [`BasisStyle`](@ref) and [`DomainStyle`](@ref Gridap.CellData.DomainS
 abstract type FEBasis <: CellField end
 BasisStyle(::Type{<:FEBasis}) = @abstractmethod
 BasisStyle(::T) where T <: FEBasis = BasisStyle(T)
+
+is_test_fe_basis(v::FEBasis) = isa(BasisStyle(v),TestBasis)
+is_trial_fe_basis(v::FEBasis) = isa(BasisStyle(v),TrialBasis)
+is_test_fe_basis(v::CellField) = eltype(get_data(v)) <: Union{AbstractVector{<:Field},VectorBlock}
+is_trial_fe_basis(v::CellField) = eltype(get_data(v)) <: Union{AbstractMatrix{<:Field},MatrixBlock}
+
+function as_trial_fe_basis(v::FEBasis)
+  @check is_test_fe_basis(v)
+  cell_u = lazy_map(transpose,get_data(v))
+  similar_fe_basis(v,cell_u,get_triangulation(v),TrialBasis(),DomainStyle(v))
+end
+
+function as_test_fe_basis(u::FEBasis)
+  @check is_trial_fe_basis(u)
+  cell_v = lazy_map(transpose,get_data(u))
+  similar_fe_basis(u,cell_v,get_triangulation(u),TestBasis(),DomainStyle(u))
+end
+
+function as_trial_fe_basis(v::CellField)
+  @check is_test_fe_basis(v)
+  cell_u = lazy_map(transpose,get_data(v))
+  similar_cell_field(v,cell_u,get_triangulation(v),DomainStyle(v))
+end
+
+function as_test_fe_basis(u::CellField)
+  @check is_trial_fe_basis(u)
+  cell_v = lazy_map(transpose,get_data(u))
+  similar_cell_field(u,cell_v,get_triangulation(u),DomainStyle(u))
+end
 
 struct SingleFieldFEBasis{BS<:BasisStyle,DS<:DomainStyle} <: FEBasis
   cell_basis::AbstractArray
@@ -274,6 +300,13 @@ function _fix_cell_basis_dofs_at_skeleton(pair,::TrialBasis)
   plus = lazy_map(BlockMap((1,2),1),pair.plus)
   minus = lazy_map(BlockMap((1,2),2),pair.minus)
   SkeletonPair(plus,minus)
+end
+
+function MockSingleFieldFEBasis(
+  trian::Triangulation, basis_style::BasisStyle, domain_style::DomainStyle; T = Float64
+)
+  cell_basis = Fill(Fields.MockFieldArray(zeros(T,1)), num_cells(trian))
+  SingleFieldFEBasis(cell_basis, trian, basis_style, domain_style)
 end
 
 # Constraint-related

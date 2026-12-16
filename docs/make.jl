@@ -33,6 +33,7 @@ pages = [
     "dev-notes/pullbacks.md",
     "dev-notes/bernstein.md",
     "dev-notes/autodiff.md",
+    "dev-notes/polytopal.md",
   ],
   "Changelog" => "changelog.md",
 ]
