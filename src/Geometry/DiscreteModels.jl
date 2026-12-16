@@ -148,7 +148,7 @@ end
 function compute_face_nodes(model::DiscreteModel,d::Integer)
 
   if d == num_cell_dims(model)
-    return get_cell_node_ids(model)
+    return Table(get_cell_node_ids(model))
   end
 
   topo = get_grid_topology(model)
