@@ -28,6 +28,7 @@ import Gridap.Fields: gradient, DIV, ∇∇
 using FillArrays
 using SparseArrays
 using LinearAlgebra
+import ForwardDiff
 using BlockArrays
 
 export num_fields
@@ -42,6 +43,8 @@ export ConsecutiveMultiFieldStyle
 export BlockMultiFieldStyle
 
 export StaticCondensationOperator
+export NonlinearStaticCondensationOperator
+export CondensedNewtonSolver
 
 include("MultiFieldCellFields.jl")
 
@@ -54,6 +57,8 @@ include("BlockSparseMatrixAssemblers.jl")
 include("PatchAssemblers.jl")
 
 include("StaticCondensationOperators.jl")
+
+include("NonlinearStaticCondensationOperators.jl")
 
 include("MultiFieldAutodiff.jl")
 

@@ -422,10 +422,66 @@ function complex_valued_ad_tests()
   end
 end
 
+# Fields on different triangulations: HDG with cell unknowns (q,u) on Ω and a skeleton
+# unknown û on Γ, integrated on the patch triangulations Ωp/Γp. û cannot be evaluated on Ωp.
+function run_patch_tests()
+  model = UnstructuredDiscreteModel(simplexify(CartesianDiscreteModel((0,1,0,1),(3,3))))
+  D = num_cell_dims(model)
+  Ω = Triangulation(ReferenceFE{D}, model)
+  Γ = Triangulation(ReferenceFE{D-1}, model)
+  ptopo = Geometry.PatchTopology(model)
+  Ωp = Geometry.PatchTriangulation(model,ptopo)
+  Γp = Geometry.PatchBoundaryTriangulation(model,ptopo)
+
+  order = 1
+  V = TestFESpace(Ω, ReferenceFE(lagrangian, VectorValue{D,Float64}, order; space=:P); conformity=:L2)
+  Q = TestFESpace(Ω, ReferenceFE(lagrangian, Float64, order; space=:P); conformity=:L2)
+  M = TestFESpace(Γ, ReferenceFE(lagrangian, Float64, order; space=:P); conformity=:L2)
+  X = MultiFieldFESpace([V,Q,M])
+
+  dΩp = Measure(Ωp,4)
+  dΓp = Measure(Γp,4)
+  n = get_normal_vector(Γp)
+  Πn(u) = u⋅n
+  Π(u) = change_domain(u,Γp,DomainStyle(u))
+  κ(u) = 1.0 + u*u
+  τ = 1.0
+
+  res((qh,uh,sh),(vh,wh,lh)) =
+    ∫( (qh⋅vh)/(κ∘uh) - uh*(∇⋅vh) - qh⋅∇(wh) + uh*uh*uh*wh )dΩp +
+    ∫( sh*Πn(vh) )dΓp + ∫( (Πn(qh) + τ*(Π(uh) - sh*sh))*(Π(wh) + lh) )dΓp
+  jac((qh,uh,sh),(dqh,duh,dsh),(vh,wh,lh)) =
+    ∫( (dqh⋅vh)/(κ∘uh) - 2.0*uh*duh*(qh⋅vh)/((κ∘uh)*(κ∘uh)) - duh*(∇⋅vh) - dqh⋅∇(wh) + 3.0*uh*uh*duh*wh )dΩp +
+    ∫( dsh*Πn(vh) )dΓp + ∫( (Πn(dqh) + τ*(Π(duh) - 2.0*sh*dsh))*(Π(wh) + lh) )dΓp
+
+  xh = FEFunction(X,rand(num_free_dofs(X)))
+  dx = get_trial_fe_basis(X)
+  dy = get_fe_basis(X)
+  passem = FESpaces.PatchAssembler(ptopo,X,X)
+  patch_mats(c) = assemble_matrix(passem,FESpaces.collect_patch_cell_matrix(passem,X,X,c))
+  patch_vecs(c) = assemble_vector(passem,FESpaces.collect_patch_cell_vector(passem,X,c))
+  maxdiff(a,b) = maximum(p -> maximum(abs,a[p] - b[p]), 1:length(a))
+
+  mats_ad = patch_mats(jacobian(x -> res(x,dy),xh;ad_type=:split))
+  @test maxdiff(mats_ad,patch_mats(jac(xh,dx,dy))) < 1.e-12
+
+  # Energy: gradient vs. hand-written.
+  # The Γp term couples û with the cell unknowns, i.e with fields on another triangulation.
+  e((qh,uh,sh)) = ∫( 0.5*(qh⋅qh)*uh*uh + uh*uh*uh )dΩp + ∫( 0.5*(Π(uh) - sh)*(Π(uh) - sh)*sh )dΓp
+  de((qh,uh,sh),(vh,wh,lh)) =
+    ∫( (qh⋅vh)*uh*uh + (qh⋅qh)*uh*wh + 3.0*uh*uh*wh )dΩp +
+    ∫( (Π(uh) - sh)*(Π(wh) - lh)*sh + 0.5*(Π(uh) - sh)*(Π(uh) - sh)*lh )dΓp
+
+  vecs_ad = patch_vecs(gradient(e,xh;ad_type=:split))
+  @test maxdiff(vecs_ad,patch_vecs(de(xh,dy))) < 1.e-12
+end
+
+
 run_tests(:split)
 run_tests(:monolithic)
 run_multi_trian_tests()
 run_edge_case_test()
 complex_valued_ad_tests()
+run_patch_tests()
 
 end # module

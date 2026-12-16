@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added `NonlinearStaticCondensationOperator`, the nonlinear counterpart of `StaticCondensationOperator`: with any `NonlinearSolver`, the eliminated dofs are obtained from local nonlinear solves and the solver acts on the retained dofs only. Added `CondensedNewtonSolver`, which solves the same operator with Newton's method on the full problem, where the linearised systems are solved by static condensation. Since PR [1371](https://github.com/gridap/Gridap.jl/pull/1371).
+- Added `GenericNonlinearOperator`, a `NonlinearOperator` defined by functions (`residual!`, `jacobian!`, `allocate_residual`, `allocate_jacobian`). Since PR [1371](https://github.com/gridap/Gridap.jl/pull/1371).
 - Added `FourthOrderTensorValue{D1,D2,D3,D4,T,L}`, an alias to `HighOrderTensorValue{Tuple{D1,D2,D3,D4},T,4,L}`, analogous to `ThirdOrderTensorValue`. Since PR [#1367](https://github.com/gridap/Gridap.jl/pull/1367)
 
 ### Fixed
