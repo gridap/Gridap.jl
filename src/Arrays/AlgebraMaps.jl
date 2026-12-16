@@ -20,6 +20,14 @@ return_value(::typeof(*),a::AbstractArray{<:Number},b::Number) = a*b
 return_cache(::typeof(*),a::AbstractArray{<:Number},b::Number) = return_cache(*,b,a)
 evaluate!(cache,::typeof(*),a::AbstractArray{<:Number},b::Number) = evaluate!(cache,*,b,a)
 
+# Does not check the sizes of `a` and `b`, which do not need to match for the test 
+# items of empty arrays.
+function return_value(::typeof(*),a::AbstractArray{<:Number},b::AbstractArray{<:Number})
+  T = typeof(testitem(a)*testitem(b))
+  s = isa(b,AbstractVector) ? (size(a,1),) : (size(a,1),size(b,2))
+  zeros(T,s)
+end
+
 function return_cache(::typeof(*),a::AbstractArray{<:Number},b::AbstractArray{<:Number})
   T = typeof(testitem(a)*testitem(b))
   N = ifelse(isa(b,AbstractVector),1,2)
@@ -31,6 +39,10 @@ function evaluate!(cache,::typeof(*),a::AbstractArray{<:Number},b::AbstractArray
   c = cache.array
   mul!(c,a,b)
   return c
+end
+
+function return_value(::typeof(*), a::Diagonal{<:Number}, b::Diagonal{<:Number})
+  evaluate(*,a,b)
 end
 
 function return_cache(::typeof(*), a::Diagonal{<:Number}, b::Diagonal{<:Number})
