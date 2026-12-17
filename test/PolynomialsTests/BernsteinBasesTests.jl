@@ -346,7 +346,8 @@ test_field_array(b,x1,bx[1,:],≈,grad=Gbx[1,:],gradgrad=Hbx[1,:])
 
 # value_type must be concrete even when user passes a non-concrete tensor type
 for V in (TensorValue{2,2,T}, SymTensorValue{2,T},
-          SkewSymTensorValue{2,T}, SymFourthOrderTensorValue{2,T})
+          SkewSymTensorValue{2,T}, SymFourthOrderTensorValue{2,T},
+          MajorMinorSymFourthOrderTensorValue{2,T})
   @test isconcretetype(value_type(BernsteinBasis(Val(2), V, 1)))
   @test isconcretetype(value_type(BernsteinBasisOnSimplex{2}(V, 1)))
 end
