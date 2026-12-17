@@ -154,6 +154,12 @@ end
   @inbounds arg.data[index]
 end
 
+@propagate_inbounds function getindex(arg::MajorMinorSymFourthOrderTensorValue{D},i::Integer,j::Integer,k::Integer,l::Integer) where D
+  @boundscheck @check checkbounds(arg,i,j,k,l) === nothing
+  index = _4d_major_minor_sym_tensor_linear_index(D,i,j,k,l)
+  @inbounds arg.data[index]
+end
+
 @propagate_inbounds function getindex(arg::HighOrderTensorValue{S,T,N}, inds::Vararg{Integer,N}) where {S,T,N}
   @boundscheck @check checkbounds(arg, inds...) === nothing
   @inbounds arg.data[inds...]
@@ -235,6 +241,15 @@ function _4d_sym_tensor_linear_index(D,i,j,k,l)
   block_index = _2d_sym_tensor_linear_index(D,i,j)
   element_index = _2d_sym_tensor_linear_index(D,k,l)
   index=(block_index-1)*block_length+element_index
+  index
+end
+
+# Row-major position of the pair indices (p,q), p ≤ q, in the upper triangle of
+# the P×P matrix of index pairs, P = D(D+1)/2.
+function _4d_major_minor_sym_tensor_linear_index(D,i,j,k,l)
+  P = (D*(D+1))÷2
+  p, q = minmax(_2d_sym_tensor_linear_index(D,i,j), _2d_sym_tensor_linear_index(D,k,l))
+  index = (p-1)*P - _symmetric_index_gaps(p-1) + (q-p+1)
   index
 end
 
@@ -322,12 +337,13 @@ end
 
 """
     to_voigt(a::SymFourthOrderTensorValue{D,T,L}) -> TensorValue{M,M,T}
+    to_voigt(a::MajorMinorSymFourthOrderTensorValue{D,T,L}) -> TensorValue{M,M,T}
 
 Encode a symmetric fourth-order tensor in Voigt notation as an M×M matrix,
 where M = D(D+1)/2. Entry [I,J] of the result equals `a[i,j,k,l]`, where
 (i,j) and (k,l) are the index pairs corresponding to Voigt indices I and J.
 """
-@generated function to_voigt(a::SymFourthOrderTensorValue{D,T,L}) where {D,T,L}
+@generated function to_voigt(a::_MinorSymFourthOrderTensorValue{D,T,L}) where {D,T,L}
   M = D*(D+1)÷2
   pairs = _voigt_pairs(D)
   comps = Expr[]
@@ -358,13 +374,14 @@ end
 
 """
     to_mandel(a::SymFourthOrderTensorValue{D,T,L}) -> TensorValue{M,M,S}
+    to_mandel(a::MajorMinorSymFourthOrderTensorValue{D,T,L}) -> TensorValue{M,M,S}
 
 Encode a symmetric fourth-order tensor in Mandel notation as an M×M matrix,
 where M = D(D+1)/2. Off-diagonal Voigt indices are scaled by √2 on each
 axis, so double off-diagonal entries are scaled by 2 (exact).
 The output eltype `S` is `promote_op(*, typeof(√2), T)`.
 """
-@generated function to_mandel(a::SymFourthOrderTensorValue{D,T,L}) where {D,T,L}
+@generated function to_mandel(a::_MinorSymFourthOrderTensorValue{D,T,L}) where {D,T,L}
   M = D*(D+1)÷2
   S = _mandel_eltype(T)
   pairs = _voigt_pairs(D)
