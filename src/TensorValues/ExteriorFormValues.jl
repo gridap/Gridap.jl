@@ -124,6 +124,11 @@ for (Alias,V) in ((:ExteriorFormValue,:Cov), (:ExteriorVectorValue,:Con))
   end
 end
 
+function promote_rule(
+  ::Type{<:SkewSymKTensorValue{V,K,D,Ta}}, ::Type{<:SkewSymKTensorValue{V,K,D,Tb}}) where {V,K,D,Ta,Tb}
+  SkewSymKTensorValue{V,K,D,promote_type(Ta,Tb)}
+end
+
 # Full tensor components:
 # - `A[I] = 0` when `I` repeats an index, else
 # - `A[I] = levicivita(σ) * ω_{sort(I)}`, where `σ` sorts `I`

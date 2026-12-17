@@ -123,6 +123,12 @@ vb = convert(SArray{Tuple{4},Int}, b1)
 ω23 = ExteriorFormValue{2,3}((1.0,2.0,3.0))
 @test convert(ExteriorFormValue{2,3,Float64}, ω23) === ω23
 
+# Forms of one degree, dimension and variance promote on their component type
+@test promote_type(ExteriorFormValue{2,3,Int,3}, ExteriorFormValue{2,3,Float64,3}) ==
+      ExteriorFormValue{2,3,Float64}
+@test ExteriorFormValue{2,2}(1.0+1im) - ExteriorFormValue{2,2}(2.0) === ExteriorFormValue{2,2}(-1.0+1im)
+@test CoVectorValue{2}(1,2) + CoVectorValue{2}(0.5,1.5) === CoVectorValue{2}(1.5,3.5)
+
 # ── zero, +, -, * ────────────────────────────────────────────────────────────
 
 a3 = CoVectorValue{3}((1.0, 2.0, 3.0))
