@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Better control of `num_nearest_vertices` for `KDTreeSearch`. Added a new preference `set_num_nearest_vertices` to set a global default for the library. Since PR[#1312](https://github.com/gridap/Gridap.jl/pull/1312).
+- Added optional `vertex_to_cells` override to `KDTreeSearch`, allowing custom point-location connectivity (for non-conforming meshes). Since PR[#1329](https://github.com/gridap/Gridap.jl/pull/1329).
 - Added `FourthOrderTensorValue{D1,D2,D3,D4,T,L}`, an alias to `HighOrderTensorValue{Tuple{D1,D2,D3,D4},T,4,L}`, analogous to `ThirdOrderTensorValue`. Since PR [#1367](https://github.com/gridap/Gridap.jl/pull/1367)
 
 ### Fixed
