@@ -10,7 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Added `FourthOrderTensorValue{D1,D2,D3,D4,T,L}`, an alias to `HighOrderTensorValue{Tuple{D1,D2,D3,D4},T,4,L}`, analogous to `ThirdOrderTensorValue`. Since PR [#1367](https://github.com/gridap/Gridap.jl/pull/1367)
-- Added `MajorMinorSymFourthOrderTensorValue{D,T,L}`, a fourth order tensor with both the minor and the major symmetries (6 independent components in 2D, 21 in 3D), e.g. for linear elasticity tensors. Its double contraction with another one returns a `SymFourthOrderTensorValue`, which only has the minor symmetries. Since PR [#1374](https://github.com/gridap/Gridap.jl/pull/1374).
+- Added `MajorMinorSymFourthOrderTensorValue{D,T,L}`, a fourth order tensor with both the minor and the major symmetries (6 independent components in 2D, 21 in 3D), e.g. for linear elasticity tensors. Its double contraction with another one returns a `MinorSymFourthOrderTensorValue`, which only has the minor symmetries. Since PR [#1374](https://github.com/gridap/Gridap.jl/pull/1374).
+
+### Changed
+
+- Renamed `SymFourthOrderTensorValue` to `MinorSymFourthOrderTensorValue`. `SymFourthOrderTensorValue` is kept as an alias of it, so existing code keeps working. Since PR [#1374](https://github.com/gridap/Gridap.jl/pull/1374).
 
 ### Fixed
 

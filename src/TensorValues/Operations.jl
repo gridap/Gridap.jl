@@ -267,7 +267,7 @@ end
 # Expression of a ⊙ b for two tensors of type V, from their independent
 # components: each one stands for as many entries of the full tensor as its basis
 # tensor has nonzero entries, so the products are gathered by that factor (1, 2
-# or 4 for SymFourthOrderTensorValue, up to 8 with the major symmetry too).
+# or 4 for MinorSymFourthOrderTensorValue, up to 8 with the major symmetry too).
 function _indep_comp_inner_expr(V::Type{<:MultiValue{S,T,N}}) where {S,T,N}
   VInt = change_eltype(V, Int)
   sums = Dict{Int,Expr}()
@@ -281,7 +281,7 @@ function _indep_comp_inner_expr(V::Type{<:MultiValue{S,T,N}}) where {S,T,N}
   Expr(:call, :+, terms...)
 end
 
-@generated function inner(a::SymFourthOrderTensorValue{D,Ta}, b::SymFourthOrderTensorValue{D,Tb}) where {D,Ta,Tb}
+@generated function inner(a::MinorSymFourthOrderTensorValue{D,Ta}, b::MinorSymFourthOrderTensorValue{D,Tb}) where {D,Ta,Tb}
   iszero(D) && return :(zero($(Base.promote_op(*,Ta,Tb))))
   _indep_comp_inner_expr(a)
 end
@@ -333,7 +333,7 @@ preserves the symmetry (returns a symmetric tensor type).
 double_contraction(a::MultiValue, b::MultiValue) = contracted_product(Val(2), a, b)
 
 # c_ijkl = a_ijmn*b_mnkl (3D)
-@generated function double_contraction(a::_MinorSymFourthOrderTensorValue{3}, b::_MinorSymFourthOrderTensorValue{3})
+@generated function double_contraction(a::HasMinorSymFourthOrderTensorValue{3}, b::HasMinorSymFourthOrderTensorValue{3})
 
   Sym4TensorIndexing = [1111, 1121, 1131, 1122, 1132, 1133, 2111, 2121, 2131, 2122, 2132, 2133,
     3111, 3121, 3131, 3122, 3132, 3133, 2211, 2221, 2231, 2222, 2232, 2233,
@@ -348,7 +348,7 @@ double_contraction(a::MultiValue, b::MultiValue) = contracted_product(Val(2), a,
     comp = Expr(:call, :+, summands...)
     push!(comps, comp)
   end
-  :( SymFourthOrderTensorValue{3}($(comps...)) )
+  :( MinorSymFourthOrderTensorValue{3}($(comps...)) )
 end
 
 function _comp_prod_double_symfourth4(::Val{D},a,b,i,j,k,l) where D
@@ -362,8 +362,8 @@ function _comp_prod_double_symfourth4(::Val{D},a,b,i,j,k,l) where D
 end
 
 # c_ijkl = a_ijmn*b_mnkl (general case)
-@generated function double_contraction(a::_MinorSymFourthOrderTensorValue{D,Ta}, b::_MinorSymFourthOrderTensorValue{D,Tb}) where {D,Ta,Tb}
-  iszero(D) && return :(SymFourthOrderTensorValue{0,$(Base.promote_op(*,Ta,Tb))}())
+@generated function double_contraction(a::HasMinorSymFourthOrderTensorValue{D,Ta}, b::HasMinorSymFourthOrderTensorValue{D,Tb}) where {D,Ta,Tb}
+  iszero(D) && return :(MinorSymFourthOrderTensorValue{0,$(Base.promote_op(*,Ta,Tb))}())
 
   comps = Expr[]
   for j in 1:D
@@ -394,11 +394,11 @@ end
       end
     end
   end
-  :( SymFourthOrderTensorValue{D}($(comps...)) )
+  :( MinorSymFourthOrderTensorValue{D}($(comps...)) )
 end
 
 # c_ijk = a_ilm*b_lmjk
-@generated function double_contraction(a::ThirdOrderTensorValue{D1,D,D,Ta}, b::_MinorSymFourthOrderTensorValue{D,Tb}) where {D1,D,Ta,Tb}
+@generated function double_contraction(a::ThirdOrderTensorValue{D1,D,D,Ta}, b::HasMinorSymFourthOrderTensorValue{D,Tb}) where {D1,D,Ta,Tb}
   iszero(length(a)) && return :(zero(ThirdOrderTensorValue{D1,D,D,$(Base.promote_op(*,Ta,Tb))}))
   comps = Expr[]
   for k in 1:D
@@ -413,7 +413,7 @@ end
 end
 
 # c_ij = a_ijkl*b_kl
-@generated function double_contraction(a::_MinorSymFourthOrderTensorValue{D,Ta}, b::AbstractSymTensorValue{D,Tb}) where {D,Ta,Tb}
+@generated function double_contraction(a::HasMinorSymFourthOrderTensorValue{D,Ta}, b::AbstractSymTensorValue{D,Tb}) where {D,Ta,Tb}
   iszero(D) && return :(zero(SymTensorValue{D,$(Base.promote_op(*,Ta,Tb))}))
   comps = Expr[]
   for i in 1:D
@@ -431,7 +431,7 @@ end
 end
 
 # c_ij = a_kl*b_klij
-@generated function double_contraction(a::AbstractSymTensorValue{D,Ta}, b::_MinorSymFourthOrderTensorValue{D,Tb}) where {D,Ta,Tb}
+@generated function double_contraction(a::AbstractSymTensorValue{D,Ta}, b::HasMinorSymFourthOrderTensorValue{D,Tb}) where {D,Ta,Tb}
   iszero(D) && return :(zero(SymTensorValue{D,$(Base.promote_op(*,Ta,Tb))}))
   comps = Expr[]
   for i in 1:D
@@ -450,12 +450,12 @@ end
 end
 
 # c_ij = a_ijkl*b_kl
-function double_contraction(a::_MinorSymFourthOrderTensorValue{D}, b::MultiValue{Tuple{D,D}}) where {D}
+function double_contraction(a::HasMinorSymFourthOrderTensorValue{D}, b::MultiValue{Tuple{D,D}}) where {D}
   double_contraction(a, symmetric_part(b))
 end
 
 # c_ij = a_kl*b_klij
-function double_contraction(a::MultiValue{Tuple{D,D}}, b::_MinorSymFourthOrderTensorValue{D}) where {D}
+function double_contraction(a::MultiValue{Tuple{D,D}}, b::HasMinorSymFourthOrderTensorValue{D}) where {D}
   double_contraction(symmetric_part(a), b)
 end
 
@@ -520,7 +520,7 @@ outer(a::MultiValue, b::MultiValue) = contracted_product(Val(0), a, b)
 
 # c_ijkl = a_ij*b_kl
 @generated function outer(a::AbstractSymTensorValue{D,Ta}, b::AbstractSymTensorValue{D,Tb}) where {D,Ta,Tb}
-  iszero(D) && return :(zero(SymFourthOrderTensorValue{D,$(Base.promote_op(*,Ta,Tb))}))
+  iszero(D) && return :(zero(MinorSymFourthOrderTensorValue{D,$(Base.promote_op(*,Ta,Tb))}))
   comps = Expr[]
   for i in 1:D
     for j in i:D
@@ -531,7 +531,7 @@ outer(a::MultiValue, b::MultiValue) = contracted_product(Val(0), a, b)
       end
     end
   end
-  :( SymFourthOrderTensorValue{D}($(comps...)) )
+  :( MinorSymFourthOrderTensorValue{D}($(comps...)) )
 end
 
 const ⊗ = outer
@@ -1044,7 +1044,7 @@ inv(a::SkewSymTensorValue{3,T,L}) where {T,L} = SkewSymTensorValue{3,T}(tfill(in
 
 Inverse with respect to [`⋅²`](@ref double_contraction):
 `a ⋅² a⁻¹ == a⁻¹ ⋅² a == 𝕀`, with `𝕀[i,j,k,l] = δᵢₖδⱼₗ`.
-A `SymFourthOrderTensorValue{D}` is singular for `D` > 1.
+A `MinorSymFourthOrderTensorValue{D}` is singular for `D` > 1.
 """
 function inv(a::MultiValue{Tuple{D1,D2,D1,D2}}) where {D1,D2}
   M = D1*D2
@@ -1054,8 +1054,8 @@ end
 
 # Minor symmetries imply a ⋅² w == 0 for any skew-symmetric w. Column D+1 = (1,2)
 # equals column 2 = (2,1), so D+1 is the first zero pivot in exact arithmetic.
-inv(a::_MinorSymFourthOrderTensorValue{D}) where D = throw(SingularException(D+1))
-inv(a::SymFourthOrderTensorValue{1}) = SymFourthOrderTensorValue{1}(inv(a.data[1]))
+inv(a::HasMinorSymFourthOrderTensorValue{D}) where D = throw(SingularException(D+1))
+inv(a::MinorSymFourthOrderTensorValue{1}) = MinorSymFourthOrderTensorValue{1}(inv(a.data[1]))
 inv(a::MajorMinorSymFourthOrderTensorValue{1}) = MajorMinorSymFourthOrderTensorValue{1}(inv(a.data[1]))
 
 """

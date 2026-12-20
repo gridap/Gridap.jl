@@ -61,6 +61,7 @@ export SymTracelessTensorValue
 export SkewSymTensorValue
 export QTensorValue
 export SymFourthOrderTensorValue
+export MinorSymFourthOrderTensorValue
 export MajorMinorSymFourthOrderTensorValue
 export ThirdOrderTensorValue
 export FourthOrderTensorValue
@@ -153,8 +154,6 @@ include("SymTracelessTensorValueTypes.jl")
 include("SkewSymTensorValueTypes.jl")
 
 include("SymFourthOrderTensorValueTypes.jl")
-
-include("MajorMinorSymFourthOrderTensorValueTypes.jl")
 
 include("HighOrderTensorValueTypes.jl")
 

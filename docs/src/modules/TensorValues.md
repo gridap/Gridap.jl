@@ -13,7 +13,7 @@ tensors:
 - 2nd order and skew symmetric [`SkewSymTensorValue`](@ref),
 - 2nd order, symmetric and traceless [`SymTracelessTensorValue`](@ref),
 - 3rd order [`ThirdOrderTensorValue`](@ref),
-- 4th order with the minor symmetries [`SymFourthOrderTensorValue`](@ref),
+- 4th order with the minor symmetries [`MinorSymFourthOrderTensorValue`](@ref) (alias [`SymFourthOrderTensorValue`](@ref)),
 - 4th order with the major and minor symmetries [`MajorMinorSymFourthOrderTensorValue`](@ref),
 - ≥ 4 orders [`HighOrderTensorValue`](@ref)
 
@@ -41,7 +41,7 @@ t2[1,2] == t[1,2] == 3 # true
 ```
 For tensor types with symmetry, only the independent components should be given,
 see [`SymTensorValue`](@ref), [`SkewSymTensorValue`](@ref),
-[`SymTracelessTensorValue`](@ref), [`SymFourthOrderTensorValue`](@ref) and
+[`SymTracelessTensorValue`](@ref), [`MinorSymFourthOrderTensorValue`](@ref) and
 [`MajorMinorSymFourthOrderTensorValue`](@ref).
 
 A `MultiValue` can be created from an `AbstractArray` of the same size. If the
@@ -97,6 +97,7 @@ SymTensorValue
 SkewSymTensorValue
 SymTracelessTensorValue
 ThirdOrderTensorValue
+MinorSymFourthOrderTensorValue
 SymFourthOrderTensorValue
 MajorMinorSymFourthOrderTensorValue
 HighOrderTensorValue

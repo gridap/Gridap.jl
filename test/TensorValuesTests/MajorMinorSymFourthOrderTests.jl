@@ -196,4 +196,12 @@ end
   @test indep_components_names(MMSym4{4})[1:2] == ["1111","1112"]
 end
 
+@testset "SymFourthOrderTensorValue alias" begin
+  @test SymFourthOrderTensorValue === MinorSymFourthOrderTensorValue
+  a = SymFourthOrderTensorValue{2}(1:9...)
+  @test a isa MinorSymFourthOrderTensorValue{2,Int,9}
+  @test a == MinorSymFourthOrderTensorValue{2,Int}(Tuple(1:9))
+  @test SymFourthOrderTensorValue{2,Float64} === MinorSymFourthOrderTensorValue{2,Float64}
+end
+
 end # module
