@@ -2,6 +2,7 @@
 
 $(public_names_in_md(@__MODULE__; change_link=Dict(
   :H1Conformity  => "GradConformity",
+  :H2Conformity  => "HessianConformity",
   :nedelec1  => "nedelec",
   :modal_serendipity  => "modal_lagrangian",
 )))
@@ -12,7 +13,7 @@ using Test
 using DocStringExtensions
 using LinearAlgebra
 using StaticArrays
-using Combinatorics
+using Combinatorics: permutations, combinations
 using FillArrays
 using AutoHashEquals: @auto_hash_equals as @ahe
 using ..Gridap
@@ -63,6 +64,7 @@ export get_facet_normal
 export get_facet_orientations
 export get_edge_tangent
 export get_vertex_permutations
+export get_vertex_permutation_jacobians
 export get_face_dimranges
 export get_face_coordinates
 export is_simplex
@@ -128,6 +130,7 @@ export get_prebasis
 export get_dof_basis
 export get_face_own_dofs
 export get_face_own_dofs_permutations
+export get_face_own_dofs_signs
 export get_face_dofs
 export get_own_dofs_permutations
 export get_shapefuns
@@ -186,6 +189,8 @@ export Conformity
 export L2Conformity
 export H1Conformity
 export GradConformity
+export H2Conformity
+export HessianConformity
 export CurlConformity
 export DivConformity
 export CDConformity
@@ -198,6 +203,21 @@ export BezierRefFE
 export ModalC0RefFE
 export ModalScalarRefFE
 export CrouzeixRaviartRefFE
+export ArgyrisRefFE
+export HermiteRefFE
+export MorleyRefFE
+export HHJRefFE
+export ReggeRefFE
+export GLSRefFE
+export ArnoldWintherNCRefFE
+export ArnoldWintherCRefFE
+export MardalTaiWintherRefFE
+export SerendipityDivRefFE
+export SerendipityCurlRefFE
+export TrimmedSerendipityDivRefFE
+export TrimmedSerendipityCurlRefFE
+export CartProdRefFE
+export CartProdConformity
 export BubbleRefFE
 
 export Lagrangian
@@ -208,8 +228,29 @@ export Bezier
 export ModalC0
 export ModalScalar
 export CrouzeixRaviart
+export Argyris
+export Hermite
+export Morley
+export HellanHerrmannJohnson
+export Regge
+export GopalakrishnanLedererSchoberl
+export ArnoldWintherNC
+export ArnoldWintherC
+export MardalTaiWinther
+export SerendipityDiv
+export SerendipityCurl
+export TrimmedSerendipityDiv
+export TrimmedSerendipityCurl
+export CartProd
 export Serendipity
 export Bubble
+
+export RotatingPΛName
+export TrimmedPΛName
+export rotating_pλ
+export trimmed_pλ
+export RotatingPΛRefFE
+export TrimmedPΛRefFE
 
 export lagrangian
 export raviart_thomas
@@ -222,12 +263,27 @@ export modalC0
 export modal_lagrangian
 export modal_serendipity
 export crouzeix_raviart
+export argyris
+export hermite
+export morley
+export hhj
+export regge
+export gls
+export aw_nc
+export aw_c
+export mtw
+export sdiv
+export scurl
+export trimmed_sdiv
+export trimmed_scurl
 export serendipity
 export bubble
 
 export Quadrature
 export QuadratureName
 export GenericQuadrature
+export MomentBasedQuadrature
+export MomentBasedQuadratureMap
 export num_points
 export get_coordinates
 export get_weights
@@ -287,6 +343,8 @@ include("PolytopalQuadratures.jl")
 
 include("WitherdenVincentQuadratures.jl")
 
+include("MomentBasedQuadratures.jl")
+
 include("MomentBasedReferenceFEs.jl")
 
 include("RaviartThomasRefFEs.jl")
@@ -299,6 +357,28 @@ include("ModalScalarRefFEs.jl")
 
 include("CrouzeixRaviartRefFEs.jl")
 
+include("ArgyrisRefFEs.jl")
+
+include("HermiteRefFEs.jl")
+
+include("MorleyRefFEs.jl")
+
+include("HHJRefFEs.jl")
+
+include("ReggeRefFEs.jl")
+
+include("GLSRefFEs.jl")
+
+include("ArnoldWintherNCRefFEs.jl")
+
+include("ArnoldWintherCRefFEs.jl")
+
+include("MardalTaiWintherRefFEs.jl")
+
+include("SerendipityHdivHcurl.jl")
+
+include("CartProdRefFEs.jl")
+
 include("MockDofs.jl")
 
 include("BezierRefFEs.jl")
@@ -306,5 +386,7 @@ include("BezierRefFEs.jl")
 include("ModalC0RefFEs.jl")
 
 include("BubbleRefFEs.jl")
+
+include("RotatingPLambdaRefFEs.jl")
 
 end # module

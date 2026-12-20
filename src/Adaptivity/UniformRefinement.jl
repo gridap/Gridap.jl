@@ -17,8 +17,12 @@ function refine(model::CartesianDiscreteModel{Dc}, cell_partition::Tuple) where 
   glue = AdaptivityGlue(faces_map,fcell_to_child_id,rrules)
 
   # Refined model
+  # NOTE: `domain` is given in the pre-image of `desc.map`, so both `map` and `isperiodic`
+  # have to be forwarded for the refined model.
   domain     = _get_cartesian_domain(desc)
-  _model_ref = CartesianDiscreteModel(domain,cell_partition.*nC)
+  _model_ref = CartesianDiscreteModel(
+    domain,cell_partition.*nC;map=desc.map,isperiodic=desc.isperiodic
+  )
 
   # Propagate face labels
   coarse_labels = get_face_labeling(model)
@@ -429,7 +433,8 @@ end
 
 # Return the coordinates of the uniformly refined mesh.
 function _uniform_coordinates(cell_ref_coords, cell_l2g, cell_map, n_nodes)
-  coords = similar(first(cell_ref_coords), n_nodes)
+  P = return_type(testitem(cell_map), testitem(testitem(cell_ref_coords)))
+  coords = Vector{P}(undef, n_nodes)
   cell_l2g = Table(cell_l2g)
   @inbounds Threads.@threads for ci in eachindex(cell_l2g)
     ref_co = cell_ref_coords[ci]

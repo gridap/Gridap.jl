@@ -13,12 +13,17 @@ Keyword arguments:
 - `tol`: tolerance used when selecting the closest candidate cell.
 - `vertex_to_cells`: optional custom vertex-to-cells connectivity. When provided,
   it overrides the internally computed connectivity map used by point location.
+    KDTreeSearch(; num_nearest_vertices=Gridap.Helpers.default_num_nearest_vertices, tol=1.e-10)
 """
 struct KDTreeSearch{T,A}
   num_nearest_vertices::Int
   tol::T
   vertex_to_cells::A
-  function KDTreeSearch(; num_nearest_vertices=Helpers.default_num_nearest_vertices, tol=1.e-10, vertex_to_cells=nothing)
+  function KDTreeSearch(; 
+    num_nearest_vertices = Helpers.default_num_nearest_vertices, 
+    vertex_to_cells = nothing,
+    tol = 1.e-10
+  )
     T = typeof(tol)
     A = typeof(vertex_to_cells)
     new{T,A}(num_nearest_vertices, tol, vertex_to_cells)

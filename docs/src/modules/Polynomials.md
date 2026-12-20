@@ -215,9 +215,21 @@ these bases are of maximum degree K+1 and the divergence of their elements are i
 Those bases are a generalization of the scalar Bernstein bases to the spaces for
 the two principal finite element families forming a de Rham complex on simplices.
 They are respectively implemented by [`BarycentricPmΛBasis`](@ref) and
-[`BarycentricPmΛBasis`](@ref). Their definition with references, and implementation
+[`BarycentricPΛBasis`](@ref). Their definition with references, and implementation
 details are provided in [this](@ref "Bernstein-basis-generalization-for-``\mathcal{P}Λ``-spaces")
 developer note.
+
+#### ``\mathcal{S}_rΛ^k`` and ``\mathcal{S}_r^{-}Λ^k`` bases
+
+On D-cubes, the serendipity spaces of Arnold and Awanou and the trimmed
+serendipity spaces of Gillette and Kloefkorn are, for ``1 ≤ k ≤ D-1``,
+```math
+\mathcal{S}_rΛ^k = \mathcal{P}_rΛ^k ⊕ \mathcal{J}_rΛ^k ⊕ d\mathcal{J}_{r+1}Λ^{k-1},\qquad
+\mathcal{S}_r^{-}Λ^k = \mathcal{P}_{r-1}Λ^k ⊕ κ\tilde{\mathcal{P}}_{r-1}Λ^{k+1} ⊕ \mathcal{J}_rΛ^k ⊕ d\mathcal{J}_rΛ^{k-1},
+```
+where ``κ`` is the Koszul operator and ``\mathcal{J}_rΛ^k`` is spanned by Koszul
+images of monomial forms. They are implemented by [`SerendipityPolyBasis`](@ref),
+whose docstring details the spaces and the choice of basis.
 
 
 #### Filter functions
@@ -301,11 +313,15 @@ BernsteinBasis(args...)
 ```@docs
 BernsteinBasis
 BernsteinBasisOnSimplex
-BernsteinBasisOnSimplex(::Val,::Type,::Int,vertices=nothing)
+BernsteinBasisOnSimplex(::Val,::Type,::Int)
+Dubiner
+DubinerBasis
+DubinerBasis(::Val,::Type,::Int)
 bernstein_terms
 bernstein_term_id
-BarycentricPmΛBasis(::Val{D},::Type{T},r,k,vertices=nothing; kwargs...) where {D,T}
-BarycentricPΛBasis(::Val{D},::Type{T},r,k,vertices=nothing; kwargs...) where {D,T}
+BarycentricPmΛBasis(::Val{D},::Type{T},r,k; kwargs...) where {D,T}
+BarycentricPΛBasis(::Val{D},::Type{T},r,k; kwargs...) where {D,T}
+SerendipityPolyBasis
 ```
 ## Low level APIs and internals
 
@@ -323,9 +339,10 @@ ModalC0Basis
 ModalC0Basis()
 BarycentricPmΛBasis
 BarycentricPΛBasis
-BarycentricPmΛBasis(::BarycentricPmΛBasis{D,V,LN,B}, ::Vector{Int}...) where {D,V,LN,B}
-BarycentricPΛBasis(::BarycentricPΛBasis{D,V,LN,B}, ::Vector{Int}...) where {D,V,LN,B}
+BarycentricPmΛBasis(::BarycentricPmΛBasis{D,V,B}, ::Vector{Int}...) where {D,V,B}
+BarycentricPΛBasis(::BarycentricPΛBasis{D,V,B}, ::Vector{Int}...) where {D,V,B}
 print_indices
+print_forms
 get_bubbles
 PΛ_bubbles
 PmΛ_bubbles

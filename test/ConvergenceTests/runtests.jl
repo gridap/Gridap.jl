@@ -14,4 +14,26 @@ using Test
   @time @testset "Elasticity - HHO (mixed order)" begin include("HHOMixedElasticity.jl") end
 end
 
+@testset "C1-at-vertices elements" begin
+  @time @testset "Poisson - Hermite" begin include("Hermite.jl") end
+end
+
+@testset "Fourth-order plate elements" begin
+  @time @testset "Biharmonic - Argyris" begin include("Argyris.jl") end
+  @time @testset "Biharmonic - Morley" begin include("Morley.jl") end
+  @time @testset "Kirchhoff plate - HHJ" begin include("HHJ.jl") end
+end
+
+@testset "Mixed elasticity" begin
+  @time @testset "Hellinger-Reissner - Arnold-Winther" begin include("ArnoldWinther.jl") end
+end
+
+@testset "Darcy-Stokes" begin
+  @time @testset "Mardal-Tai-Winther, 2D and 3D" begin include("MardalTaiWinther.jl") end
+end
+
+@testset "Serendipity H(div) and H(curl)" begin
+  @time @testset "Mixed Poisson and curl-curl" begin include("SerendipityHdivHcurl.jl") end
+end
+
 end
