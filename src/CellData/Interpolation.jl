@@ -17,8 +17,8 @@ Keyword arguments:
 """
 struct KDTreeSearch{T,A}
   num_nearest_vertices::Int
-  tol::T
   vertex_to_cells::A
+  tol::T
   function KDTreeSearch(; 
     num_nearest_vertices = Helpers.default_num_nearest_vertices, 
     vertex_to_cells = nothing,
@@ -26,7 +26,7 @@ struct KDTreeSearch{T,A}
   )
     T = typeof(tol)
     A = typeof(vertex_to_cells)
-    new{T,A}(num_nearest_vertices, tol, vertex_to_cells)
+    new{T,A}(num_nearest_vertices, vertex_to_cells, tol)
   end
 end
 
