@@ -119,6 +119,7 @@ convert(::Type{<:MinorSymFourthOrderTensorValue{D,T}}, arg::MinorSymFourthOrderT
 # This is in fact the "symmetrized" 4th order identity
 """
     one(::MinorSymFourthOrderTensorValue{D,T}})
+    one(::MajorMinorSymFourthOrderTensorValue{D,T}})
 
 Returns the tensor `resᵢⱼₖₗ = δᵢₖδⱼₗ(δᵢⱼ + (1-δᵢⱼ)/2)`.
 
@@ -159,8 +160,7 @@ end
 """
     SymFourthOrderTensorValue
 
-Alias of [`MinorSymFourthOrderTensorValue`](@ref), the fourth order tensor type
-with the minor symmetries only, kept so that existing code does not break.
+Alias of [`MinorSymFourthOrderTensorValue`](@ref).
 """
 const SymFourthOrderTensorValue = MinorSymFourthOrderTensorValue
 
@@ -172,20 +172,12 @@ const SymFourthOrderTensorValue = MinorSymFourthOrderTensorValue
     MajorMinorSymFourthOrderTensorValue{D,T,L} <: MultiValue{Tuple{D,D,D,D},T,4,L}
 
 Type representing a `D`×`D`×`D`×`D` tensor with the minor symmetries ijkl↔jikl
-and ijkl↔ijlk, and the major symmetry ijkl↔klij, e.g. a linear elasticity
-(stiffness or compliance) tensor. It must hold `L` = `P`(`P`+1)/2, with
-`P` = `D`(`D`+1)/2, that is 6 components in 2D and 21 in 3D.
+and ijkl↔ijlk, and the major symmetry ijkl↔klij. It must hold `L` =
+`P`(`P`+1)/2, with `P` = `D`(`D`+1)/2, that is 6 components in 2D and 21 in 3D.
 
 It is constructed by providing the components of index (i,j,k,l) for
 1 ≤ i ≤ j ≤ `D`, 1 ≤ k ≤ l ≤ `D` and (i,j) ≤ (k,l), the pairs being ordered
-(1,1), (1,2), …, (1,`D`), (2,2), …, (`D`,`D`). This is the upper triangle of the
-`P`×`P` matrix whose rows are stored by [`MinorSymFourthOrderTensorValue`](@ref).
-
-The constructors from an `AbstractArray` read only these components and do not
-check the symmetries of the other ones.
-
-The double contraction of two such tensors only has the minor symmetries in
-general, so it returns a [`MinorSymFourthOrderTensorValue`](@ref).
+(1,1), (1,2), …, (1,`D`), (2,2), …, (`D`,`D`).
 """
 struct MajorMinorSymFourthOrderTensorValue{D,T,L} <: MultiValue{Tuple{D,D,D,D},T,4,L}
   data::NTuple{L,T}
@@ -323,14 +315,6 @@ end
 ###############################################################
 
 # The "symmetrized" 4th order identity also has the major symmetry.
-"""
-    one(::MajorMinorSymFourthOrderTensorValue{D,T}})
-
-Returns the tensor `resᵢⱼₖₗ = δᵢₖδⱼₗ(δᵢⱼ + (1-δᵢⱼ)/2)`, the same as
-`one(MinorSymFourthOrderTensorValue{D,T})`.
-
-The scalar type `T2` of the result is `typeof(one(T)/2)`.
-"""
 @generated function one(::Type{<:MajorMinorSymFourthOrderTensorValue{D,T}}) where {D,T}
   S = typeof(one(T)/2)
   pairs = _sym_index_pairs(D)
