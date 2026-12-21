@@ -148,9 +148,15 @@ end
   i<j ? v : -v
 end
 
-@propagate_inbounds function getindex(arg::SymFourthOrderTensorValue{D},i::Integer,j::Integer,k::Integer,l::Integer) where D
+@propagate_inbounds function getindex(arg::MinorSymFourthOrderTensorValue{D},i::Integer,j::Integer,k::Integer,l::Integer) where D
   @boundscheck @check checkbounds(arg,i,j,k,l) === nothing
-  index = _4d_sym_tensor_linear_index(D,i,j,k,l)
+  index = _4d_minor_sym_tensor_linear_index(D,i,j,k,l)
+  @inbounds arg.data[index]
+end
+
+@propagate_inbounds function getindex(arg::MajorMinorSymFourthOrderTensorValue{D},i::Integer,j::Integer,k::Integer,l::Integer) where D
+  @boundscheck @check checkbounds(arg,i,j,k,l) === nothing
+  index = _4d_major_minor_sym_tensor_linear_index(D,i,j,k,l)
   @inbounds arg.data[index]
 end
 
@@ -195,7 +201,7 @@ data_index(::Type{<:TensorValue{D}},i,j) where D = _2d_tensor_linear_index(D,i,j
 data_index(::Type{<:AbstractSymTensorValue{D}},i,j) where D = _2d_sym_tensor_linear_index(D,i,j)
 data_index(::Type{<:ThirdOrderTensorValue{D1,D2}},i,j,k) where {D1,D2} = _3d_tensor_linear_index(D1,D2,i,j,k)
 data_index(::Type{<:FourthOrderTensorValue{D1,D2,D3}},i,j,k,l) where {D1,D2,D3} = _4d_tensor_linear_index(D1,D2,D3,i,j,k,l)
-data_index(::Type{<:SymFourthOrderTensorValue{D}},i,j,k,l) where D = _4d_sym_tensor_linear_index(D,i,j,k,l)
+data_index(::Type{<:MinorSymFourthOrderTensorValue{D}},i,j,k,l) where D = _4d_minor_sym_tensor_linear_index(D,i,j,k,l)
 
 _symmetric_index_gaps(i::Integer) = i*(i-1)÷2
 _skew_symmetric_index_gaps(i::Integer) = i*(i+1)÷2
@@ -218,7 +224,7 @@ function _2d_skew_sym_tensor_linear_index(D,i,j)
   index
 end
 
-#function _4d_sym_tensor_linear_index(D,i,j,k,l)
+#function _4d_minor_sym_tensor_linear_index(D,i,j,k,l)
 #  _j=min(i,j)
 #  _i=max(i,j)
 #  _l=min(k,l)
@@ -230,11 +236,20 @@ end
 #  index
 #end
 
-function _4d_sym_tensor_linear_index(D,i,j,k,l)
+function _4d_minor_sym_tensor_linear_index(D,i,j,k,l)
   block_length = (D*(D+1))÷2
   block_index = _2d_sym_tensor_linear_index(D,i,j)
   element_index = _2d_sym_tensor_linear_index(D,k,l)
   index=(block_index-1)*block_length+element_index
+  index
+end
+
+# Row-major position of the pair indices (p,q), p ≤ q, in the upper triangle of
+# the P×P matrix of index pairs, P = D(D+1)/2.
+function _4d_major_minor_sym_tensor_linear_index(D,i,j,k,l)
+  P = (D*(D+1))÷2
+  p, q = minmax(_2d_sym_tensor_linear_index(D,i,j), _2d_sym_tensor_linear_index(D,k,l))
+  index = (p-1)*P - _symmetric_index_gaps(p-1) + (q-p+1)
   index
 end
 
@@ -321,13 +336,14 @@ Decode a Mandel-encoded vector to a symmetric second-order tensor.
 end
 
 """
-    to_voigt(a::SymFourthOrderTensorValue{D,T,L}) -> TensorValue{M,M,T}
+    to_voigt(a::MinorSymFourthOrderTensorValue{D,T,L}) -> TensorValue{M,M,T}
+    to_voigt(a::MajorMinorSymFourthOrderTensorValue{D,T,L}) -> TensorValue{M,M,T}
 
 Encode a symmetric fourth-order tensor in Voigt notation as an M×M matrix,
 where M = D(D+1)/2. Entry [I,J] of the result equals `a[i,j,k,l]`, where
 (i,j) and (k,l) are the index pairs corresponding to Voigt indices I and J.
 """
-@generated function to_voigt(a::SymFourthOrderTensorValue{D,T,L}) where {D,T,L}
+@generated function to_voigt(a::HasMinorSymFourthOrderTensorValue{D,T,L}) where {D,T,L}
   M = D*(D+1)÷2
   pairs = _voigt_pairs(D)
   comps = Expr[]
@@ -339,7 +355,7 @@ where M = D(D+1)/2. Entry [I,J] of the result equals `a[i,j,k,l]`, where
 end
 
 """
-    from_voigt(m::TensorValue{N,N,T,L}) -> SymFourthOrderTensorValue
+    from_voigt(m::TensorValue{N,N,T,L}) -> MinorSymFourthOrderTensorValue
 
 Decode a Voigt matrix to a symmetric fourth-order tensor.
 `N` must satisfy N = D(D+1)/2 for some integer D.
@@ -353,18 +369,19 @@ Decode a Voigt matrix to a symmetric fourth-order tensor.
     I = inv_map[i,j]; J = inv_map[k,l]
     push!(comps, :(m[$I,$J]))
   end
-  :( return SymFourthOrderTensorValue{$D,T}($(comps...)) )
+  :( return MinorSymFourthOrderTensorValue{$D,T}($(comps...)) )
 end
 
 """
-    to_mandel(a::SymFourthOrderTensorValue{D,T,L}) -> TensorValue{M,M,S}
+    to_mandel(a::MinorSymFourthOrderTensorValue{D,T,L}) -> TensorValue{M,M,S}
+    to_mandel(a::MajorMinorSymFourthOrderTensorValue{D,T,L}) -> TensorValue{M,M,S}
 
 Encode a symmetric fourth-order tensor in Mandel notation as an M×M matrix,
 where M = D(D+1)/2. Off-diagonal Voigt indices are scaled by √2 on each
 axis, so double off-diagonal entries are scaled by 2 (exact).
 The output eltype `S` is `promote_op(*, typeof(√2), T)`.
 """
-@generated function to_mandel(a::SymFourthOrderTensorValue{D,T,L}) where {D,T,L}
+@generated function to_mandel(a::HasMinorSymFourthOrderTensorValue{D,T,L}) where {D,T,L}
   M = D*(D+1)÷2
   S = _mandel_eltype(T)
   pairs = _voigt_pairs(D)
@@ -383,7 +400,7 @@ The output eltype `S` is `promote_op(*, typeof(√2), T)`.
 end
 
 """
-    from_mandel(m::TensorValue{N,N,T,L}) -> SymFourthOrderTensorValue
+    from_mandel(m::TensorValue{N,N,T,L}) -> MinorSymFourthOrderTensorValue
 
 Decode a Mandel matrix to a symmetric fourth-order tensor.
 `N` must satisfy N = D(D+1)/2 for some integer D.
@@ -404,6 +421,6 @@ Decode a Mandel matrix to a symmetric fourth-order tensor.
       push!(comps, :(m[$I,$J] / $S(2)))
     end
   end
-  :( return SymFourthOrderTensorValue{$D,$S}($(comps...)) )
+  :( return MinorSymFourthOrderTensorValue{$D,$S}($(comps...)) )
 end
 

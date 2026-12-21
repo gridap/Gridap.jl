@@ -2,6 +2,7 @@ module EdgeBasedRefinementTests
 
 using Test
 using Gridap
+using Gridap.Arrays
 using Gridap.Geometry
 using Gridap.CellData
 using Gridap.Adaptivity
@@ -237,5 +238,37 @@ test_grid_transfers(model1, ref_model, 1)
 ref_model = refine(model3, refinement_method = "simplexify", positive = true)
 visualize && writevtk(Triangulation(ref_model.model),joinpath(path,"simplexify4"))
 test_grid_transfers(model3, ref_model, 1)
+
+############################################################################################
+### Successive red refinements of TETs: bounded number of shapes, orientation preserved
+
+function tet_measures(model)
+  map(get_cell_coordinates(model)) do x
+    l2 = [sum(abs2,Tuple(x[i]-x[j])) for i in 1:4 for j in 1:i-1]
+    vol = (x[2]-x[1])⋅cross(x[3]-x[1],x[4]-x[1])/6
+    vol, round(abs(vol)/sum(l2)^(3/2),sigdigits=6) # signed volume, scale-invariant shape
+  end
+end
+
+function test_tet_shapes(model,nrefs,max_shapes)
+  vol = sum(first,tet_measures(model))
+  for _ in 1:nrefs
+    model = refine(model)
+    measures = tet_measures(model)
+    @test all(m -> first(m) > 0, measures)
+    @test sum(first,measures) ≈ vol
+    @test length(unique(map(last,measures))) <= max_shapes
+  end
+end
+
+# Any TET: at most 3 shapes
+nodes = [Point(0.,0.,0.),Point(1.,0.1,0.2),Point(0.3,0.9,-0.1),Point(0.2,0.4,0.7)]
+grid = UnstructuredGrid(nodes,Table([[1,2,3,4]]),[LagrangianRefFE(Float64,TET,1)],[1])
+test_tet_shapes(UnstructuredDiscreteModel(grid),4,3)
+
+# TET following a path of edges of the cube: a single shape
+nodes = [Point(0.,0.,0.),Point(1.,0.,0.),Point(1.,1.,0.),Point(1.,1.,1.)]
+grid = UnstructuredGrid(nodes,Table([[1,2,3,4]]),[LagrangianRefFE(Float64,TET,1)],[1])
+test_tet_shapes(UnstructuredDiscreteModel(grid),4,1)
 
 end

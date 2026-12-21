@@ -61,6 +61,8 @@ export SymTracelessTensorValue
 export SkewSymTensorValue
 export QTensorValue
 export SymFourthOrderTensorValue
+export MinorSymFourthOrderTensorValue
+export MajorMinorSymFourthOrderTensorValue
 export ThirdOrderTensorValue
 export FourthOrderTensorValue
 export HighOrderTensorValue

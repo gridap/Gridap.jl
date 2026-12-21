@@ -8,6 +8,22 @@ using LinearAlgebra
 using Gridap.TensorValues: _eltype
 using StaticArrays
 
+# Dense D×D×D×D array with the minor and major symmetries. Integer entries keep
+# the symmetrization exact, so symmetric entries are equal, not only close.
+function major_minor_sym_array(D, T=Float64)
+  A = T.(rand(-9:9, D, D, D, D))
+  C = similar(A)
+  for i in 1:D, j in 1:D, k in 1:D, l in 1:D
+    C[i,j,k,l] = A[i,j,k,l] + A[j,i,k,l] + A[i,j,l,k] + A[j,i,l,k] +
+                 A[k,l,i,j] + A[l,k,i,j] + A[k,l,j,i] + A[l,k,j,i]
+  end
+  C
+end
+
+dense_double_contraction(A, B) =
+  [ sum(A[i,j,m,n]*B[m,n,k,l] for m in axes(A,3), n in axes(A,4); init=zero(eltype(A)))
+    for i in axes(A,1), j in axes(A,2), k in axes(B,3), l in axes(B,4) ]
+
 # Comparison
 a0 = 0
 a1 = 1
@@ -331,6 +347,24 @@ b = ThirdOrderTensorValue(9.,10:16...)
 c = a + b
 r = ThirdOrderTensorValue(10.,12,14,16,18,20,22,24)
 @test c===r
+
+a = MajorMinorSymFourthOrderTensorValue(1,2,3,4,5,6)
+b = MajorMinorSymFourthOrderTensorValue(6.0,5,4,3,2,1)
+@test a + b == MajorMinorSymFourthOrderTensorValue(7.0,7,7,7,7,7)
+@test isa(a + b, MajorMinorSymFourthOrderTensorValue{2,Float64})
+@test a - a == zero(a)
+@test -a == MajorMinorSymFourthOrderTensorValue(-1,-2,-3,-4,-5,-6)
+@test 2*a == a*2 == MajorMinorSymFourthOrderTensorValue(2,4,6,8,10,12)
+
+# With a tensor that only has the minor symmetries, the result has the minor ones
+A = major_minor_sym_array(2)
+B = rand(2,2,2,2)
+m = SymFourthOrderTensorValue(B)
+s = MajorMinorSymFourthOrderTensorValue(A)
+c = s + m
+@test isa(c, SymFourthOrderTensorValue{2,Float64})
+@test get_array(c) ≈ get_array(s) + get_array(m)
+@test isa(m - s, SymFourthOrderTensorValue{2,Float64})
 
 
 v = VectorValue(1,2)
@@ -743,6 +777,10 @@ c = inner(t4,t4)
 @test isa(c,Int)
 @test c == inner(t4[:],t4[:])
 
+@test inner(MajorMinorSymFourthOrderTensorValue{0,Float64}(), MajorMinorSymFourthOrderTensorValue{0,Float64}()) == 0.0
+@test inner(MajorMinorSymFourthOrderTensorValue(2.0), MajorMinorSymFourthOrderTensorValue(3.0)) == 6.0
+@test inner(SymFourthOrderTensorValue(2.0), SymFourthOrderTensorValue(3.0)) == 6.0
+
 @test_throws ErrorException inner(a,t)
 @test_throws ErrorException inner(s,a)
 @test_throws ErrorException inner(a,q)
@@ -965,6 +1003,9 @@ ai = inv(a)
 @test inv(SymFourthOrderTensorValue{1}(4.0)) == SymFourthOrderTensorValue{1}(0.25)
 @test_throws SingularException inv(one(SymFourthOrderTensorValue{2,Float64}))
 @test_throws SingularException inv(one(SymFourthOrderTensorValue{3,Float64}))
+
+@test inv(MajorMinorSymFourthOrderTensorValue(4.0)) == MajorMinorSymFourthOrderTensorValue(0.25)
+@test_throws SingularException inv(MajorMinorSymFourthOrderTensorValue(1.0,0,0,1,0,1))
 
 # Test eigen function
 t = TensorValue(1.0,2.0,3.0,4.0)
@@ -1371,6 +1412,41 @@ c = MultiValue(SArray(a)) ⋅ MultiValue(SArray(b))
 @test SArray(c) == SArray(a ⋅ b)
 c = MultiValue(SArray(b)) ⋅ MultiValue(SArray(a))
 @test SArray(c) == SArray(b ⋅ a)
+
+for D in 1:3
+  A = major_minor_sym_array(D)
+  B = major_minor_sym_array(D)
+  a = MajorMinorSymFourthOrderTensorValue(A)
+  b = MajorMinorSymFourthOrderTensorValue(B)
+
+  # Two tensors with both symmetries only give the minor ones in general
+  c = a ⋅² b
+  @test isa(c, SymFourthOrderTensorValue{D,Float64})
+  @test get_array(c) ≈ dense_double_contraction(A, B)
+  if D > 1
+    @test !(get_array(c) ≈ permutedims(get_array(c), (3,4,1,2)))
+  end
+  m = convert(SymFourthOrderTensorValue{D,Float64}, b)
+  @test get_array(a ⋅² m) ≈ get_array(c)
+  @test get_array(m ⋅² a) ≈ dense_double_contraction(B, A)
+
+  # Second order tensors
+  e = SymTensorValue(Tuple(rand(D*(D+1)÷2)))
+  E = get_array(e)
+  @test isa(a ⋅² e, SymTensorValue{D,Float64})
+  @test get_array(a ⋅² e) ≈ [ sum(A[i,j,k,l]*E[k,l] for k in 1:D, l in 1:D) for i in 1:D, j in 1:D ]
+  @test get_array(e ⋅² a) ≈ [ sum(E[k,l]*A[k,l,i,j] for k in 1:D, l in 1:D) for i in 1:D, j in 1:D ]
+  t = TensorValue(Tuple(rand(D*D)))
+  @test get_array(a ⋅² t) ≈ get_array(a ⋅² symmetric_part(t))
+
+  # Third order tensor
+  g = ThirdOrderTensorValue{2,D,D}(Tuple(rand(2*D*D)))
+  G = get_array(g)
+  @test get_array(g ⋅² a) ≈ [ sum(G[i,l,m]*A[l,m,j,k] for l in 1:D, m in 1:D) for i in 1:2, j in 1:D, k in 1:D ]
+
+  # Full contraction
+  @test a ⊙ b ≈ sum(A .* B)
+end
 
 # product of congruence
 

@@ -17,7 +17,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Better control of `num_nearest_vertices` for `KDTreeSearch`. Added a new preference `set_num_nearest_vertices` to set a global default for the library. Since PR[#1312](https://github.com/gridap/Gridap.jl/pull/1312).
+- Added optional `vertex_to_cells` override to `KDTreeSearch`, allowing custom point-location connectivity (for non-conforming meshes). Since PR[#1329](https://github.com/gridap/Gridap.jl/pull/1329).
 - Added `FourthOrderTensorValue{D1,D2,D3,D4,T,L}`, an alias to `HighOrderTensorValue{Tuple{D1,D2,D3,D4},T,4,L}`, analogous to `ThirdOrderTensorValue`. Since PR [#1367](https://github.com/gridap/Gridap.jl/pull/1367)
+- Added `MajorMinorSymFourthOrderTensorValue{D,T,L}`, a fourth order tensor with both the minor and the major symmetries (6 independent components in 2D, 21 in 3D), e.g. for linear elasticity tensors. Its double contraction with another one returns a `MinorSymFourthOrderTensorValue`, which only has the minor symmetries. Since PR [#1374](https://github.com/gridap/Gridap.jl/pull/1374).
+
+### Changed
+
+- Renamed `SymFourthOrderTensorValue` to `MinorSymFourthOrderTensorValue`. `SymFourthOrderTensorValue` is kept as an alias of it, so existing code keeps working. Since PR [#1374](https://github.com/gridap/Gridap.jl/pull/1374).
+
+### Fixed
+
+- `inner` between two `SymFourthOrderTensorValue{1}`, and the double contraction of a `SymFourthOrderTensorValue{1}` with a `SymTensorValue{1}`, no longer fail with a `MethodError` (an empty sum was generated in 1D). Since PR [#1374](https://github.com/gridap/Gridap.jl/pull/1374).
+- Red refinement of `TET` meshes now splits the inner octahedron as in Bey (1995), so that successive refinements produce a bounded number of shapes (at most 3 per initial `TET`). Before, the cells used to degenerate under successive refinements. Since PR [#1372](https://github.com/gridap/Gridap.jl/pull/1372).
 
 ## [0.20.12] - 2026-12-01
 
