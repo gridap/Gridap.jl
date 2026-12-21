@@ -14,10 +14,6 @@ end
   include("IndexingTests.jl")
 end
 
-@testset "MajorMinorSymFourthOrderTests" begin
-  include("MajorMinorSymFourthOrderTests.jl")
-end
-
 @testset "ReinterpretTests" begin
   include("ReinterpretTests.jl")
 end

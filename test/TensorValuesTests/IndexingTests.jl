@@ -321,4 +321,17 @@ C3 = one(SymFourthOrderTensorValue{3,Float64})
 @test from_voigt(to_voigt(C3)) ≈ C3
 @test from_mandel(to_mandel(C3)) ≈ C3
 
+# Fourth-order MajorMinorSymFourthOrderTensorValue: same Voigt and Mandel
+# matrices as the SymFourthOrderTensorValue with the same entries, and the
+# Voigt matrix is symmetric
+for D in 1:4
+  S = MajorMinorSymFourthOrderTensorValue{D,Float64}
+  s = S(ntuple(Float64, num_indep_components(S)))
+  m = convert(SymFourthOrderTensorValue{D,Float64}, s)
+  @test to_voigt(s) == to_voigt(m)
+  @test to_mandel(s) == to_mandel(m)
+  V = to_voigt(s)
+  @test V == transpose(V)
+end
+
 end # module IndexingTests

@@ -4,6 +4,19 @@ using Gridap.TensorValues
 using Test
 using Gridap.Arrays: get_array
 using StaticArrays
+using LinearAlgebra: I
+
+# Dense D×D×D×D array with the minor and major symmetries. Integer entries keep
+# the symmetrization exact, so symmetric entries are equal, not only close.
+function major_minor_sym_array(D, T=Float64)
+  A = T.(rand(-9:9, D, D, D, D))
+  C = similar(A)
+  for i in 1:D, j in 1:D, k in 1:D, l in 1:D
+    C[i,j,k,l] = A[i,j,k,l] + A[j,i,k,l] + A[i,j,l,k] + A[j,i,l,k] +
+                 A[k,l,i,j] + A[l,k,i,j] + A[k,l,j,i] + A[l,k,j,i]
+  end
+  C
+end
 
 # Constructors (TensorValue)
 
@@ -375,6 +388,44 @@ s = SymFourthOrderTensorValue{2,Int}(1111,2111,2211.0, 1121,2121.0,2221, 1122,21
 @test isa(s,SymFourthOrderTensorValue{2,Int})
 @test Tuple(s) == (1111,2111,2211, 1121,2121,2221, 1122,2122,2222  )
 
+# Constructors (MajorMinorSymFourthOrderTensorValue)
+
+# 2D: pairs (1,1),(1,2),(2,2); the upper triangle of the 3×3 matrix of pairs
+comps = (1111, 1112, 1122, 1212, 1222, 2222)
+for s in (MajorMinorSymFourthOrderTensorValue(comps), MajorMinorSymFourthOrderTensorValue(comps...),
+          MajorMinorSymFourthOrderTensorValue{2}(comps), MajorMinorSymFourthOrderTensorValue{2}(comps...),
+          MajorMinorSymFourthOrderTensorValue{2,Int}(comps), MajorMinorSymFourthOrderTensorValue{2,Int,6}(comps))
+  @test isa(s, MajorMinorSymFourthOrderTensorValue{2,Int,6})
+  @test s.data == comps
+end
+@test isa(MajorMinorSymFourthOrderTensorValue{2,Float64}(comps...), MajorMinorSymFourthOrderTensorValue{2,Float64,6})
+@test isa(MajorMinorSymFourthOrderTensorValue(1111, 1112, 1122, 1212, 1222, 2222.0), MajorMinorSymFourthOrderTensorValue{2,Float64,6})
+
+s = MajorMinorSymFourthOrderTensorValue(comps)
+for (i,j,k,l) in ((1,1,1,1), (1,1,1,2), (1,1,2,2), (1,2,1,2), (1,2,2,2), (2,2,2,2))
+  v = 1000i + 100j + 10k + l
+  # the stored component and all the components it stands for
+  @test s[i,j,k,l] == s[j,i,k,l] == s[i,j,l,k] == s[j,i,l,k] == v
+  @test s[k,l,i,j] == s[l,k,i,j] == s[k,l,j,i] == s[l,k,j,i] == v
+end
+
+@test isa(MajorMinorSymFourthOrderTensorValue(), MajorMinorSymFourthOrderTensorValue{0,Int,0})
+@test isa(MajorMinorSymFourthOrderTensorValue{0}(), MajorMinorSymFourthOrderTensorValue{0,Int,0})
+@test isa(MajorMinorSymFourthOrderTensorValue{0,Float64}(), MajorMinorSymFourthOrderTensorValue{0,Float64,0})
+@test isa(MajorMinorSymFourthOrderTensorValue(5), MajorMinorSymFourthOrderTensorValue{1,Int,1})
+@test isa(MajorMinorSymFourthOrderTensorValue(Tuple(1:21)), MajorMinorSymFourthOrderTensorValue{3,Int,21})
+
+# a number of components that is not P(P+1)/2 with P = D(D+1)/2
+@test_throws Exception MajorMinorSymFourthOrderTensorValue(1,2,3)
+@test_throws Exception MajorMinorSymFourthOrderTensorValue(Tuple(1:9))
+
+# Like the other tensor types, only the stored components are read: (i,j) ≤ (k,l)
+A = zeros(2,2,2,2)
+A[1,1,2,2] = 1.0
+A[2,2,1,1] = 2.0
+s = MajorMinorSymFourthOrderTensorValue(A)
+@test s[1,1,2,2] == s[2,2,1,1] == 1.0
+
 # Constructors (VectorValue)
 
 a = SVector(1)
@@ -556,6 +607,15 @@ r = rand(HighOrderTensorValue{Tuple{3,3,3,3},Int})
 @test isa(r,HighOrderTensorValue{Tuple{3,3,3,3},Int,4,81})
 @test r ≠ rand(typeof(r))
 
+for D in 1:3
+  @test get_array(one(MajorMinorSymFourthOrderTensorValue{D,Float64})) == get_array(one(SymFourthOrderTensorValue{D,Float64}))
+  @test isa(one(MajorMinorSymFourthOrderTensorValue{D,Int}), MajorMinorSymFourthOrderTensorValue{D,Float64})
+  @test iszero(zero(MajorMinorSymFourthOrderTensorValue{D,Int}))
+  r = rand(MajorMinorSymFourthOrderTensorValue{D,Float64})
+  @test isa(r, MajorMinorSymFourthOrderTensorValue{D,Float64})
+  @test get_array(r) ≈ permutedims(get_array(r), (3,4,1,2))
+end
+
 # Conversions
 
 a = @SVector ones(Int,3)
@@ -630,6 +690,25 @@ b = convert(V,a)
 @test b[1,2,2,1] == 2121
 b = V[a,a,a,]
 @test isa(b,Vector{V})
+
+for D in 1:4
+  A = major_minor_sym_array(D)
+  s = MajorMinorSymFourthOrderTensorValue(A)
+  @test isa(s, MajorMinorSymFourthOrderTensorValue{D,Float64})
+  @test MajorMinorSymFourthOrderTensorValue{D}(A) == s
+  @test MajorMinorSymFourthOrderTensorValue{D,Float64}(A) == s
+  @test all(s[i,j,k,l] == A[i,j,k,l] for i in 1:D, j in 1:D, k in 1:D, l in 1:D)
+  @test get_array(s) == A
+  @test convert(SArray{Tuple{D,D,D,D},Float64}, s) == A
+  @test convert(MArray{Tuple{D,D,D,D},Float64}, s) == A
+  @test_throws BoundsError s[D+1,1,1,1]
+
+  # Same entries as the tensor with the minor symmetries only
+  m = convert(SymFourthOrderTensorValue{D,Float64}, s)
+  @test isa(m, SymFourthOrderTensorValue{D,Float64})
+  @test get_array(m) == A
+  @test SymFourthOrderTensorValue(A) == m
+end
 
 a = ones(Int,(2,3,1,5))
 b = convert(HighOrderTensorValue{Tuple{2,3,1,5},Int},a)
@@ -720,6 +799,14 @@ t = FourthOrderTensorValue{2,1,3,2}(1:12...)
 
 t = zero(FourthOrderTensorValue{3,3,3,3,Int,81})
 @test isa(t,FourthOrderTensorValue{3,3,3,3,Int,81})
+
+# SymFourthOrderTensorValue alias
+
+@test SymFourthOrderTensorValue === MinorSymFourthOrderTensorValue
+a = SymFourthOrderTensorValue{2}(1:9...)
+@test a isa MinorSymFourthOrderTensorValue{2,Int,9}
+@test a == MinorSymFourthOrderTensorValue{2,Int}(Tuple(1:9))
+@test SymFourthOrderTensorValue{2,Float64} === MinorSymFourthOrderTensorValue{2,Float64}
 
 # Fourth order tensor
 
@@ -940,6 +1027,12 @@ sk = SkewSymTensorValue(1)
 @test num_indep_components(SymFourthOrderTensorValue(1111,1121,1122, 2111,2121,2122, 2211,2221,2222)) == 9
 @test num_indep_components(HighOrderTensorValue{Tuple{2,3,1,5}}) == 2*3*1*5
 
+for (D, L) in ((0,0), (1,1), (2,6), (3,21), (4,55))
+  @test num_indep_components(MajorMinorSymFourthOrderTensorValue{D}) == L
+  @test num_components(MajorMinorSymFourthOrderTensorValue{D}) == D^4
+  @test isa(zero(MajorMinorSymFourthOrderTensorValue{D,Float64}), MajorMinorSymFourthOrderTensorValue{D,Float64,L})
+end
+
 @test_throws ErrorException num_components(VectorValue)
 @test_throws ErrorException num_components(TensorValue)
 @test_throws ErrorException num_components(TensorValue{2})
@@ -979,6 +1072,9 @@ sk = SkewSymTensorValue(1)
 @test indep_components_names(SymFourthOrderTensorValue{2}) == [
  "XXXX", "XXXY", "XXYY", "XYXX", "XYXY", "XYYY", "YYXX", "YYXY", "YYYY"
 ]
+@test indep_components_names(MajorMinorSymFourthOrderTensorValue{2}) == ["XXXX","XXXY","XXYY","XYXY","XYYY","YYYY"]
+@test length(indep_components_names(MajorMinorSymFourthOrderTensorValue{3})) == 21
+@test indep_components_names(MajorMinorSymFourthOrderTensorValue{4})[1:2] == ["1111","1112"]
 @test indep_components_names(HighOrderTensorValue{Tuple{1,2,2,1}}) == ["XXXX","XYXX","XXYX","XYYX"]
 @test indep_components_names(HighOrderTensorValue{Tuple{1,1,4,1}}) == ["1111","1121","1131","1141"]
 V = MultiValue{Tuple{3,4},Int,2,5}
@@ -1039,6 +1135,10 @@ a = SymFourthOrderTensorValue(1111,1121,1122, 2111,2121,2122, 2211,2221,2222)
 @test isa(Tuple(a),Tuple)
 @test Tuple(a) == a.data
 
+@test change_eltype(MajorMinorSymFourthOrderTensorValue{3,Int,21}, Float64) == MajorMinorSymFourthOrderTensorValue{3,Float64,21}
+@test change_eltype(MajorMinorSymFourthOrderTensorValue{3}, Float64) == MajorMinorSymFourthOrderTensorValue{3,Float64}
+@test change_eltype(MajorMinorSymFourthOrderTensorValue(1,2,3,4,5,6), Float64) == MajorMinorSymFourthOrderTensorValue{2,Float64,6}
+
 for V in (VectorValue, SymTensorValue, SkewSymTensorValue,
             SymTracelessTensorValue, SymFourthOrderTensorValue)
 
@@ -1054,6 +1154,14 @@ for V in (VectorValue, SymTensorValue, SkewSymTensorValue,
   @test eltype(dual_basis_rpzs) <: VD
   @test u ≈ sum( indep_comp_getindex(u,i) * Vi for (i,Vi) in enumerate(comp_basis) )
   @test u ≈ V( (u ⊙ Vi for Vi in dual_basis_rpzs)... )
+end
+
+for D in 1:3
+  V = MajorMinorSymFourthOrderTensorValue{D,Float64}
+  B = component_basis(V)
+  Bd = representatives_of_componentbasis_dual(V)
+  @test length(B) == length(Bd) == num_indep_components(V)
+  @test [ bi ⊙ dj for bi in B, dj in Bd ] ≈ I
 end
 
 end # module TypesTests
