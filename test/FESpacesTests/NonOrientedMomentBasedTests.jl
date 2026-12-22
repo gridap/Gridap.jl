@@ -88,6 +88,11 @@ for D in (2, 3)
     u = order == 0 ? constant(D) : linear(D)
     @test interpolation_error(model, ReferenceFE(p, nedelec, order; change_dof=false), u) < tol
   end
+  # with change_dof=true, each cell is relabelled to its vertex-sorted copy
+  for order in 0:2
+    u = order == 0 ? constant(D) : linear(D)
+    @test interpolation_error(model, ReferenceFE(p, nedelec, order), u) < tol
+  end
   # the shared faces of a first order modal element own no DoF
   @test interpolation_error(model, ReferenceFE(p, modal_lagrangian, Float64, 1), x -> 1.0 + x[1] - 2x[D]) < tol
 end

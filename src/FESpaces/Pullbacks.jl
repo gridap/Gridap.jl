@@ -98,6 +98,20 @@ function compute_cell_bases_changes(
   _face_sign_cell_bases_changes(model, cell_reffe, nothing)
 end
 
+function compute_cell_bases_changes(
+  ::Nedelec, ::CoVariantPiolaMap, model, cell_reffe, cell_Jt
+)
+  ctype_reffe, _ = compress_cell_data(cell_reffe)
+  if !any(ReferenceFEs._has_rotating_shapefuns, ctype_reffe)
+    return _face_sign_cell_bases_changes(model, cell_reffe, nothing)
+  end
+  @notimplementedif length(ctype_reffe) > 1 """\n
+  The relabelling of the cells of a Nédélec FE space with `change_dof=true` is
+  not implemented for meshes with more than one reference FE (got $(length(ctype_reffe))).
+  """
+  compute_pλ_cell_bases_changes(model, cell_reffe)
+end
+
 function _face_sign_cell_bases_changes(model, cell_reffe, normal_change)
   no_face_change = isnothing(normal_change) ? nothing : (normal_change, normal_change)
 

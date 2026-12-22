@@ -107,3 +107,18 @@ end
 function ReferenceFE(p::Polytope,::Nedelec{K},::Type{T}, order; kwargs...) where {K, T}
   NedelecRefFE(T,p,order; kind=K, kwargs...)
 end
+
+# For `change_dof=true` on a simplex, shape-functions rotation from
+# `compute_pλ_cell_bases_changes` apply.
+function _has_rotating_shapefuns(reffe::GenericRefFE{<:Nedelec})
+  is_simplex(get_polytope(reffe)) &&
+    get_prebasis(reffe) isa _BaryPΛBasis &&
+    !(get_dof_basis(reffe) isa MomentBasedDofBasis)
+end
+
+function get_face_own_dofs_permutations(reffe::GenericRefFE{<:Nedelec}, conf::Conformity)
+  if conf == Conformity(reffe) && _has_rotating_shapefuns(reffe)
+    return _identity_dof_permutations(reffe, conf)
+  end
+  invoke(get_face_own_dofs_permutations, Tuple{GenericRefFE,Conformity}, reffe, conf)
+end
