@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added optional `vertex_to_cells` override to `KDTreeSearch`, allowing custom point-location connectivity (for non-conforming meshes). Since PR[#1329](https://github.com/gridap/Gridap.jl/pull/1329).
 - Added `FourthOrderTensorValue{D1,D2,D3,D4,T,L}`, an alias to `HighOrderTensorValue{Tuple{D1,D2,D3,D4},T,4,L}`, analogous to `ThirdOrderTensorValue`. Since PR [#1367](https://github.com/gridap/Gridap.jl/pull/1367)
 - Added `MajorMinorSymFourthOrderTensorValue{D,T,L}`, a fourth order tensor with both the minor and the major symmetries (6 independent components in 2D, 21 in 3D), e.g. for linear elasticity tensors. Its double contraction with another one returns a `MinorSymFourthOrderTensorValue`, which only has the minor symmetries. Since PR [#1374](https://github.com/gridap/Gridap.jl/pull/1374).
+- Added the explicit 5th order method by Tsitouras (`EXRK_Tsitouras_7_5`), an explicit 4th order SSP method (`EXRK_SSP_5_4`), and the L-stable stiffly-accurate SDIRK methods of orders 3 to 5 by Kennedy and Carpenter (`SDIRK_KennedyCarpenter_4_3`, `SDIRK_KennedyCarpenter_5_3`, `SDIRK_KennedyCarpenter_7_4`, `SDIRK_KennedyCarpenter_7_5`, `SDIRK_KennedyCarpenter_8_5`). Since PR [#1375](https://github.com/gridap/Gridap.jl/pull/1375).
 
 ### Changed
 
