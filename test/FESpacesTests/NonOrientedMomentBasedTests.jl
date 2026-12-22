@@ -12,6 +12,7 @@ using Gridap.Arrays
 using Gridap.Geometry
 using Gridap.ReferenceFEs
 using Gridap.FESpaces
+using Gridap.Polynomials: Chebyshev
 
 # 2×2 QUAD mesh on [0,2]² with one cell flipped: the edge between cells 1 and
 # 2 has pindex 2 from cell 2
@@ -80,8 +81,9 @@ for D in (2, 3)
     @test interpolation_error(model, ReferenceFE(p, raviart_thomas, order; change_dof=false), u) < tol
     order > 0 && @test interpolation_error(model, ReferenceFE(p, bdm, order; change_dof=false), u) < tol
   end
-  # Nédélec's triangular face weights have no permutation tables yet
-  nd_orders = D == 2 ? (0:2) : (0:0)
+  # no signed permutation relates the face DoFs of the first order Nédélec on a
+  # tetrahedron
+  nd_orders = D == 2 ? (0:2) : (0, 2)
   for order in nd_orders
     u = order == 0 ? constant(D) : linear(D)
     @test interpolation_error(model, ReferenceFE(p, nedelec, order; change_dof=false), u) < tol
@@ -96,6 +98,10 @@ for (p, model) in ((QUAD, unoriented_quad_model()), (HEX, unoriented_hex_model()
   D = num_dims(p)
   @test interpolation_error(model, ReferenceFE(p, modal_lagrangian, Float64, 1), x -> 1.0 + x[1] - 2x[D]) < tol
 end
+# Chebyshev moment weights have the parity of Legendre's
+@test interpolation_error(unoriented_quad_model(),
+  ReferenceFE(QUAD, nedelec, 2; change_dof=false, mom_poly_type=Chebyshev{:T}), linear(2)) < tol
+
 cubic(x) = x[1]^3 - 2x[2]^3 + x[1]*x[2] - 1.0
 @test interpolation_error(unoriented_quad_model(),
   ReferenceFE(QUAD, modal_serendipity, Float64, 3; change_dof=false), cubic) < tol

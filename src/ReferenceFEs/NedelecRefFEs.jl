@@ -92,7 +92,7 @@ function NedelecRefFE(
   if (D == 3) && order > kind-1
     fmom = ifelse(is_n_cube(p),fmom_HEX,fmom_TET)
     push!(moments,(get_dimrange(p,D-1),fmom,fb)) # Face moments
-    push!(oriented,is_n_cube(p))                 # n× flips with the face, φ⋅Eμ does not
+    push!(oriented,true)                         # n× flips with the face, and so does the rotated μ
   end
   if (is_n_cube(p) && order > 0) || (is_simplex(p) && order > D+kind-3)
     push!(moments,(get_dimrange(p,D),cmom,cb))   # Cell moments

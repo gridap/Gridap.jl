@@ -604,6 +604,18 @@ function get_basis_permutations(poly::Polytope{D}, b::BernsteinBasisOnSimplex{D,
   compute_own_nodes_permutations(poly, nodes)
 end
 
+function get_basis_permutations(poly::Polytope{D}, b::_BaryPΛBasis{D}) where D
+  (is_simplex(poly) && isone(b.k)) || return nothing
+  b isa BarycentricPΛBasis && iszero(get_order(b)) && return nothing
+  rc = Polynomials.RotationCache(b)
+  perms = map(get_vertex_permutations(poly)) do π
+    rows = Polynomials.rotation_map(rc, π)
+    all(isone ∘ length, rows) || return nothing
+    [Int(c)*w for ((c, w),) in rows]
+  end
+  any(isnothing, perms) ? nothing : perms
+end
+
 # 1D
 
 function get_basis_permutations(::Polytope{1}, b::CartProdPolyBasis{1,<:Real,PT}) where PT
@@ -619,6 +631,9 @@ get_basis_permutations(::Polytope{1}, ::Type{Bernstein}, K) = [collect(1:K+1), c
 
 # L_α(1-t) = (-1)^α L_α(t)
 get_basis_permutations(::Polytope{1}, ::Type{Legendre}, K) = [collect(1:K+1), [(-1)^α*(α+1) for α in 0:K]]
+
+# T_α(1-t) = (-1)^α T_α(t), on [0,1] as on [-1,1]
+get_basis_permutations(::Polytope{1}, ::Type{Chebyshev{:T}}, K) = [collect(1:K+1), [(-1)^α*(α+1) for α in 0:K]]
 
 # n-cubes: the Jacobian J of a symmetry of the cube is a signed permutation
 # matrix, Jᵀeₖ = ±eₘ, the k-th coordinate of the image being ± the m-th one:
