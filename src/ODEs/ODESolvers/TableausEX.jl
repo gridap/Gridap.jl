@@ -332,3 +332,73 @@ function ButcherTableau(::EXRK_BogackiShampine_4_3, ::Type{T}=Float64) where {T}
   emb_order = 2
   EmbeddedTableau(tableau, emb_weights, emb_order)
 end
+
+############
+# 5 stages #
+############
+
+"""
+    EXRK_SSP_5_4
+
+5-stage 4th order explicit SSP Runge–Kutta method with SSP coefficient ≈ 1.508.
+
+# References
+J. F. B. M. Kraaijevanger, Contractivity of Runge-Kutta Methods (1991).
+S. J. Ruuth, Global Optimization of Explicit Strong-Stability-Preserving Runge-Kutta Methods (2006).
+"""
+struct EXRK_SSP_5_4 <: TableauName end
+
+function ButcherTableau(::EXRK_SSP_5_4, ::Type{T}=Float64) where {T}
+  matrix = T[
+    0                      0                      0                      0                      0
+    0.39175222657188905833 0                      0                      0                      0
+    0.21766909626116921036 0.36841059305037202075 0                      0                      0
+    0.08269208665781075441 0.13995850219189573938 0.25189177427169263984 0                      0
+    0.06796628363711496324 0.11503469850463199467 0.20703489859738471851 0.54497475022851992204 0
+  ]
+  weights = T[0.14681187608478644956, 0.24848290944497614757, 0.10425883033198029567, 0.27443890090134945681, 0.22600748323690765039]
+  order = 4
+  GenericTableau(matrix, weights, order)
+end
+
+############
+# 7 stages #
+############
+
+"""
+    EXRK_Tsitouras_7_5
+
+7-stage 5th order explicit Runge–Kutta method with a 4th order embedded error estimator that
+satisfies the FSAL property.
+
+# References
+C. Tsitouras, Runge–Kutta pairs of order 5(4) satisfying only the first column simplifying assumption (2011).
+"""
+struct EXRK_Tsitouras_7_5 <: TableauName end
+
+function ButcherTableau(::EXRK_Tsitouras_7_5 , ::Type{T}=Float64) where {T}
+  matrix = T[
+     0                     0                  0                   0                    0                   0                 0
+     0.161                 0                  0                   0                    0                   0                 0
+    -0.008480655492356992  0.3354806554923570 0                   0                    0                   0                 0
+     2.8971530571054944   -6.359448489975075  4.362295432869581   0                    0                   0                 0
+     5.32586482843926     -11.74888356406283  7.495539342889836  -0.09249506636175525  0                   0                 0
+     5.86145544294642     -12.92096931784711  8.159367898576159  -0.07158497328140100 -0.02826905039406838 0                 0
+     0.09646076681806523   0.01               0.4798896504144996  1.379008574103742   -3.290069515436081   2.324710524099774 0
+  ]
+  weights = matrix[end,:]
+  order = 5
+  tableau = GenericTableau(matrix, weights, order)
+
+  emb_weights = weights + T[
+    -0.001780011052226,
+    -0.000816434459657,
+    0.007880878010262,
+    -0.144711007173263,
+    0.582357165452555,
+    -0.458082105929187,
+    1 // 66
+  ]
+  emb_order = 4
+  EmbeddedTableau(tableau, emb_weights, emb_order)
+end
