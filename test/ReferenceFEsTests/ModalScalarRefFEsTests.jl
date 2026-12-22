@@ -31,6 +31,7 @@ for (p,F) in [
   @test reffe == ReferenceFE(p,F,1,0)
   @test reffe == ReferenceFE(p,F,1,0; nodal)
   test_reference_fe(reffe)
+  @test length.(get_face_own_dofs_permutations(reffe)) == length.(get_face_vertex_permutations(p))
 
   reffe = ModalScalarRefFE(Float64,p,4; F)
   @test reffe == ReferenceFE(p,F,4,0)

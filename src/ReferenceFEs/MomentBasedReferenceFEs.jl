@@ -561,8 +561,17 @@ function MomentBasedReferenceFE(
     dofs = compute_dofs(predofs, shapefuns)
     face_own_dofs = get_face_own_funs(prebasis, p, conformity)
 
+    # The permutations of the DoFs dual to the decomposition are not known,
+    # except on the faces owning none, where they are empty.
+    identity = _identity_dof_permutations(p, face_own_dofs)
+    l2 = l2_face_own_dofs_permutations(face_own_dofs)
+    face_own_dofs_permutations = map(eachindex(face_own_dofs)) do face
+      isempty(face_own_dofs[face]) ? identity[face] : l2[face]
+    end
+
     return GenericRefFE{typeof(name)}(
-      n_dofs, p, predofs, conformity, metadata, face_own_dofs, shapefuns, dofs
+      n_dofs, p, predofs, conformity, metadata, face_own_dofs, shapefuns, dofs;
+      face_own_dofs_permutations
     )
   end # else, standard prebasis inversion
 

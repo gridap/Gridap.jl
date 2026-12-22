@@ -1,9 +1,9 @@
 module NonOrientedMomentBasedTests
 
-# Raviart–Thomas, Nédélec and BDM on meshes whose cells list the vertices of
-# shared faces in different orders: the DoF numbering permutes the face DoFs
-# and the change of basis applies their signs, so that a field of the space
-# is interpolated exactly.
+# Raviart–Thomas, Nédélec, BDM and modal scalar elements on meshes whose cells
+# list the vertices of shared faces in different orders: the DoF numbering
+# permutes the face DoFs and the change of basis applies their signs, so that a
+# field of the space is interpolated exactly.
 
 using Test
 using Random
@@ -86,6 +86,18 @@ for D in (2, 3)
     u = order == 0 ? constant(D) : linear(D)
     @test interpolation_error(model, ReferenceFE(p, nedelec, order; change_dof=false), u) < tol
   end
+  # the shared faces of a first order modal element own no DoF
+  @test interpolation_error(model, ReferenceFE(p, modal_lagrangian, Float64, 1), x -> 1.0 + x[1] - 2x[D]) < tol
 end
+
+# modal scalar elements: no shared face DoF at first order, and Legendre edge
+# weights odd under the reversal of the edge for the serendipity moments
+for (p, model) in ((QUAD, unoriented_quad_model()), (HEX, unoriented_hex_model()))
+  D = num_dims(p)
+  @test interpolation_error(model, ReferenceFE(p, modal_lagrangian, Float64, 1), x -> 1.0 + x[1] - 2x[D]) < tol
+end
+cubic(x) = x[1]^3 - 2x[2]^3 + x[1]*x[2] - 1.0
+@test interpolation_error(unoriented_quad_model(),
+  ReferenceFE(QUAD, modal_serendipity, Float64, 3; change_dof=false), cubic) < tol
 
 end # module

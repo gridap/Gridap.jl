@@ -80,6 +80,12 @@ function compute_cell_bases_changes(
 end
 
 function compute_cell_bases_changes(
+  ::ReferenceFEs.ModalScalar, ::IdentityPiolaMap, model, cell_reffe, cell_Jt
+)
+  _face_sign_cell_bases_changes(model, cell_reffe, nothing)
+end
+
+function compute_cell_bases_changes(
   ::ReferenceFEName, ::ContraVariantPiolaMap, model, cell_reffe, cell_Jt
 )
   normal_change = get_sign_flip(model, cell_reffe) # equal to its transposed inverse

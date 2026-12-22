@@ -347,8 +347,11 @@ end
 
 # Allows face permutations to exist (will return identity permutations)
 function _identity_dof_permutations(reffe::ReferenceFE, conf::Conformity)
-  face_own_dofs = get_face_own_dofs(reffe, conf)
-  vtx_perms = get_face_vertex_permutations(get_polytope(reffe))
+  _identity_dof_permutations(get_polytope(reffe), get_face_own_dofs(reffe, conf))
+end
+
+function _identity_dof_permutations(p::Polytope, face_own_dofs)
+  vtx_perms = get_face_vertex_permutations(p)
   [[collect(1:length(own)) for _ in vtx_perms[face]]
    for (face, own) in enumerate(face_own_dofs)]
 end
