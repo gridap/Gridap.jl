@@ -85,4 +85,32 @@ for order in (0,1,2)
   @test get_free_dof_coordinates(V) == free_coords
 end
 
+# Issue #1253
+@testset "gather_free_values! and gather_dirichlet_values! allocations" begin
+  model = CartesianDiscreteModel((0,1,0,1), (100,100))
+  reffe = ReferenceFE(lagrangian, Float64, 1)
+  V = TestFESpace(model, reffe; dirichlet_tags="boundary")
+  uh = interpolate(x -> x[1] + 2*x[2], V)
+  cell_vals = get_cell_dof_values(uh)
+
+  free_ref = zero_free_values(V)
+  dir_ref = zero_dirichlet_values(V)
+  gather_free_and_dirichlet_values!(free_ref, dir_ref, V, cell_vals)
+
+  free_vals = zero_free_values(V)
+  dir_vals = zero_dirichlet_values(V)
+
+  # Warmup (compile) + correctness check
+  gather_free_values!(free_vals, V, cell_vals)
+  gather_dirichlet_values!(dir_vals, V, cell_vals)
+  @test free_vals == free_ref
+  @test dir_vals == dir_ref
+
+  # Allocation check (previously ~82 KB for gather_dirichlet_values! on 100x100)
+  alloc_free = @allocated gather_free_values!(free_vals, V, cell_vals)
+  alloc_dir = @allocated gather_dirichlet_values!(dir_vals, V, cell_vals)
+  @test alloc_free < 10_000
+  @test alloc_dir < 10_000
+end
+
 end # module
