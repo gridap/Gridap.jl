@@ -1,6 +1,7 @@
 module CartesianDiscreteModelsTests
 
 using Gridap
+using Gridap.Arrays
 using Gridap.Fields
 using Gridap.ReferenceFEs
 using Gridap.Geometry
@@ -101,6 +102,17 @@ remove_boundary = (false,true)
 model = CartesianDiscreteModel(desc,CartesianIndex(1,1),CartesianIndex(4,4),remove_boundary)
 @test num_vertices(model) == 25
 @test count(get_face_mask(get_face_labeling(model),"boundary",0)) == 10
+
+# Issue 873: highest-dimension face nodes must be a Table
+for D in (2,3)
+  domain = Tuple(repeat([0,1],D))
+  model = CartesianDiscreteModel(domain,Tuple(fill(2,D)))
+  face_nodes = compute_face_nodes(model)
+  @test isa(face_nodes,Table)
+  cell_nodes = compute_face_nodes(model,D)
+  @test isa(cell_nodes,Table)
+  @test cell_nodes == Table(get_cell_node_ids(model))
+end
 
 #using Gridap.Visualization
 #writevtk(model2,"model2")
