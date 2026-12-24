@@ -93,16 +93,20 @@ function gather_free_and_dirichlet_values!(free_vals,dirichlet_vals,f::Unconstra
   (free_vals,dirichlet_vals)
 end
 
+function gather_free_values!(free_vals,f::UnconstrainedFESpace,cell_vals)
+  gather_free_and_dirichlet_values!(free_vals,nothing,f,cell_vals)
+  free_vals
+end
+
 function gather_dirichlet_values!(dirichlet_vals,f::UnconstrainedFESpace,cell_vals)
 
   cell_dofs = get_cell_dof_ids(f)
   cache_vals = array_cache(cell_vals)
   cache_dofs = array_cache(cell_dofs)
-  free_vals = zero_free_values(f)
   cells = f.dirichlet_cells
 
   _free_and_dirichlet_values_fill!(
-    free_vals,
+    nothing,
     dirichlet_vals,
     cache_vals,
     cache_dofs,
@@ -113,7 +117,7 @@ function gather_dirichlet_values!(dirichlet_vals,f::UnconstrainedFESpace,cell_va
   dirichlet_vals
 end
 
-function  _free_and_dirichlet_values_fill!(
+function _free_and_dirichlet_values_fill!(
   free_vals,
   dirichlet_vals,
   cache_vals,
@@ -128,9 +132,9 @@ function  _free_and_dirichlet_values_fill!(
     for (i,dof) in enumerate(dofs)
       val = vals[i]
       if dof > 0
-        free_vals[dof] = val
+        !isnothing(free_vals) && (free_vals[dof] = val)
       elseif dof < 0
-        dirichlet_vals[-dof] = val
+        !isnothing(dirichlet_vals) && (dirichlet_vals[-dof] = val)
       else
         @unreachable "dof ids either positive or negative, not zero"
       end
