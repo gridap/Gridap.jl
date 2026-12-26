@@ -16,6 +16,10 @@ end
 
 struct ConstrainRowsMap <: Map end
 
+function Arrays.return_value(k::ConstrainRowsMap,array,constr,mask)
+  return_value(*,constr,array)
+end
+
 function Arrays.return_cache(k::ConstrainRowsMap,array,constr,mask)
   return_cache(*,constr,array)
 end
@@ -26,6 +30,13 @@ function Arrays.evaluate!(cache,k::ConstrainRowsMap,array,constr,mask)
   else
     array
   end
+end
+
+function Arrays.return_value(k::ConstrainRowsMap,matvec::Tuple,constr,mask)
+  mat, vec = matvec
+  _mat = return_value(k,mat,constr,mask)
+  _vec = return_value(k,vec,constr,mask)
+  (_mat,_vec)
 end
 
 function Arrays.return_cache(k::ConstrainRowsMap,matvec::Tuple,constr,mask)
@@ -49,6 +60,10 @@ end
 
 struct ConstrainColsMap <: Map end
 
+function Arrays.return_value(k::ConstrainColsMap,array,constr_t,mask)
+  return_value(*,array,constr_t)
+end
+
 function Arrays.return_cache(k::ConstrainColsMap,array,constr_t,mask)
   return_cache(*,array,constr_t)
 end
@@ -59,6 +74,12 @@ function Arrays.evaluate!(cache,k::ConstrainColsMap,array,constr_t,mask)
   else
     array
   end
+end
+
+function Arrays.return_value(k::ConstrainColsMap,matvec::Tuple,constr_t,mask)
+  mat, vec = matvec
+  _mat = return_value(k,mat,constr_t,mask)
+  (_mat,vec)
 end
 
 function Arrays.return_cache(k::ConstrainColsMap,matvec::Tuple,constr_t,mask)
