@@ -144,7 +144,7 @@ function ButcherTableau(::IMEXRK_2_3_2, T::Type{<:Real}=Float64)
     0 b a
   ]
   im_weights = T[0, b, a]
-  im_order = 3
+  im_order = 2
   im_tableau = GenericTableau(im_matrix, im_weights, im_order)
 
   ex_matrix = T[
@@ -153,10 +153,10 @@ function ButcherTableau(::IMEXRK_2_3_2, T::Type{<:Real}=Float64)
     c d 0
   ]
   ex_weights = T[0, b, a]
-  ex_order = 3
+  ex_order = 2
   ex_tableau = GenericTableau(ex_matrix, ex_weights, ex_order)
 
-  imex_order = 3
+  imex_order = 2
   IMEXTableau(im_tableau, ex_tableau, imex_order)
 end
 
