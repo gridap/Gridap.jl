@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed the order returned by `get_order` for `IMEXRK_2_3_2`. Since PR [#1377](https://github.com/gridap/Gridap.jl/pull/1377).
 - `inner` between two `SymFourthOrderTensorValue{1}`, and the double contraction of a `SymFourthOrderTensorValue{1}` with a `SymTensorValue{1}`, no longer fail with a `MethodError` (an empty sum was generated in 1D). Since PR [#1374](https://github.com/gridap/Gridap.jl/pull/1374).
 - Red refinement of `TET` meshes now splits the inner octahedron as in Bey (1995), so that successive refinements produce a bounded number of shapes (at most 3 per initial `TET`). Before, the cells used to degenerate under successive refinements. Since PR [#1372](https://github.com/gridap/Gridap.jl/pull/1372).
 
