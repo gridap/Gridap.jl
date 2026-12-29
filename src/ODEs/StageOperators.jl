@@ -24,7 +24,9 @@ Nonlinear stage operator representing `res(x) = residual(t, us(x)...) = 0`,
 where `x` is the stage unknown and `us(x)` denotes the point where the residual
 of the ODE is to be evaluated. It is assumed that the coordinates of `us(x)`
 are linear in `x`, and the coefficients in front of `x` called `ws` are scalar,
-i.e. `ws[k] = d/dx us[k](x)` is a scalar constant.
+i.e. `ws[k] = d/dx us[k](x)` is a scalar constant. `used_jacs` flags the
+jacobians that the ODE solver uses in all its stages, see `allocate_jacobian`.
+By default, all jacobians are used.
 """
 struct NonlinearStageOperator <: StageOperator
   odeop::ODEOperator
@@ -32,6 +34,15 @@ struct NonlinearStageOperator <: StageOperator
   tx::Real
   usx::Function
   ws::Tuple{Vararg{Real}}
+  used_jacs::Tuple{Vararg{Bool}}
+end
+
+function NonlinearStageOperator(
+  odeop::ODEOperator, odeopcache,
+  tx::Real, usx::Function, ws::Tuple{Vararg{Real}}
+)
+  used_jacs = ntuple(_ -> true, length(ws))
+  NonlinearStageOperator(odeop, odeopcache, tx, usx, ws, used_jacs)
 end
 
 # NonlinearOperator interface
@@ -60,7 +71,8 @@ function Algebra.allocate_jacobian(
   odeop, odeopcache = nlop.odeop, nlop.odeopcache
   tx = nlop.tx
   usx = nlop.usx(x)
-  allocate_jacobian(odeop, tx, usx, odeopcache)
+  used_jacs = nlop.used_jacs
+  allocate_jacobian(odeop, tx, usx, used_jacs, odeopcache)
 end
 
 function Algebra.jacobian!(

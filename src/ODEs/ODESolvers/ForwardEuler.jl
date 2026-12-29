@@ -26,7 +26,9 @@ function allocate_odecache(
 )
   u0 = us0[1]
   us0N = (u0, u0)
-  odeopcache = allocate_odeopcache(odeop, t0, us0N)
+  # The stage operators only need the jacobian with respect to the time derivative
+  used_jacs = (false, true)
+  odeopcache = allocate_odeopcache(odeop, t0, us0N, used_jacs)
 
   sysslvrcache = nothing
   odeslvrcache = (sysslvrcache,)
@@ -54,6 +56,7 @@ function ode_march!(
   tx = t0
   usx(x) = (u0, x)
   ws = (0, 1)
+  used_jacs = (false, true)
 
   # Update ODE operator cache
   update_odeopcache!(odeopcache, odeop, tx)
@@ -61,7 +64,7 @@ function ode_march!(
   # Create and solve stage operator
   stageop = NonlinearStageOperator(
     odeop, odeopcache,
-    tx, usx, ws
+    tx, usx, ws, used_jacs
   )
 
   sysslvrcache = solve!(x, sysslvr, stageop, sysslvrcache)
@@ -85,13 +88,15 @@ function allocate_odecache(
 )
   u0 = us0[1]
   us0N = (u0, u0)
-  odeopcache = allocate_odeopcache(odeop, t0, us0N)
+  # The stage operators only need the jacobian with respect to the time derivative
+  used_jacs = (false, true)
+  odeopcache = allocate_odeopcache(odeop, t0, us0N, used_jacs)
 
   is_semilinear = (ODEOperatorType(odeop) <: AbstractSemilinearODE)
   constant_mass = is_form_constant(odeop, 1)
   reuse = (is_semilinear && constant_mass)
 
-  J = allocate_jacobian(odeop, t0, us0N, odeopcache)
+  J = allocate_jacobian(odeop, t0, us0N, used_jacs, odeopcache)
   r = allocate_residual(odeop, t0, us0N, odeopcache)
 
   sysslvrcache = nothing
