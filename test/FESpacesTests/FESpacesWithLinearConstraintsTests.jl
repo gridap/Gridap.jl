@@ -101,4 +101,39 @@ Vc2 = FESpaceWithLinearConstraints(
 
 @test get_dof_value_type(Vc2) <: ComplexF64
 
+@testset "Empty triangulation" begin
+  Ω_empty = Triangulation(model, Int[])
+  dΩ_empty = Measure(Ω_empty, 2)
+
+  # Issue #1319: empty portion constraint queries
+  cell_isconstrained = get_cell_isconstrained(Vc, Ω_empty)
+  @test isempty(cell_isconstrained)
+
+  # Weak forms on the empty triangulation
+  a_empty(u, v) = ∫( u * v ) * dΩ_empty
+  l_empty(v) = ∫( v ) * dΩ_empty
+
+  # Matrix assembly (exercises ConstrainColsMap, ConstrainRowsMap, and Array * Array return_value)
+  A = assemble_matrix(a_empty, Uc, Vc)
+  @test size(A) == (num_free_dofs(Vc), num_free_dofs(Uc))
+  @test iszero(A)
+
+  # Vector assembly (exercises ConstrainRowsMap vector return_value)
+  b = assemble_vector(l_empty, Vc)
+  @test length(b) == num_free_dofs(Vc)
+  @test iszero(b)
+
+  # Combined matrix & vector assembly (exercises the (mat, vec) Tuple overloads for Codecov)
+  op = AffineFEOperator(a_empty, l_empty, Uc, Vc)
+  A_op = get_matrix(op)
+  b_op = get_vector(op)
+  @test size(A_op) == (num_free_dofs(Vc), num_free_dofs(Uc))
+  @test iszero(A_op)
+  @test length(b_op) == num_free_dofs(Vc)
+  @test iszero(b_op)
+end
+
+
+
+
 end # module

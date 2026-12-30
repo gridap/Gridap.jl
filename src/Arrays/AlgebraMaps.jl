@@ -3,6 +3,20 @@
 
 return_value(::typeof(*),a::Number,b::AbstractArray{<:Number}) = a*b
 
+function return_value(::typeof(*),a::AbstractArray{<:Number},b::AbstractArray{<:Number})
+  T = typeof(testitem(a)*testitem(b))
+  if isa(b,AbstractVector)
+    zeros(T,size(a,1))
+  else
+    zeros(T,size(a,1),size(b,2))
+  end
+end
+
+function return_value(::typeof(*), a::Diagonal{<:Number}, b::Diagonal{<:Number})
+  T = typeof(testitem(a)*testitem(b))
+  Diagonal(zeros(T,size(a,1)))
+end
+
 function return_cache(::typeof(*),a::Number,b::AbstractArray{<:Number})
   T = typeof(a*testitem(b))
   N = ndims(b)
