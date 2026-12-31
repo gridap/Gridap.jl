@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Renamed `SymFourthOrderTensorValue` to `MinorSymFourthOrderTensorValue`. `SymFourthOrderTensorValue` is kept as an alias of it, so existing code keeps working. Since PR [#1374](https://github.com/gridap/Gridap.jl/pull/1374).
+- Added an optional `used_jacs` argument to `NonlinearStageOperator`, `allocate_odeopcache` and `allocate_jacobian` for `TransientFEOperator`, `IMEXODEOperator`, which is a tuple of `Bool`s indicating which jacobians the ODE solver uses. As a result, `ForwardEuler` and `ExplicitRungeKutta` now allocate the Jacobian using only the sparsity of the Jacobian with respect to the time derivative. Since PR [#1379](https://github.com/gridap/Gridap.jl/pull/1379).
 
 ### Fixed
 
