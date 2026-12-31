@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `inner` between two `SymFourthOrderTensorValue{1}`, and the double contraction of a `SymFourthOrderTensorValue{1}` with a `SymTensorValue{1}`, no longer fail with a `MethodError` (an empty sum was generated in 1D). Since PR [#1374](https://github.com/gridap/Gridap.jl/pull/1374).
 - Red refinement of `TET` meshes now splits the inner octahedron as in Bey (1995), so that successive refinements produce a bounded number of shapes (at most 3 per initial `TET`). Before, the cells used to degenerate under successive refinements. Since PR [#1372](https://github.com/gridap/Gridap.jl/pull/1372).
+- Fixed a performance regression in the unary and binary `+` and `-` of `MultiValue`s (e.g., about 30 times slower for `TensorValue{3,3}`), introduced with the N-th order derivatives. Since PR [#1380](https://github.com/gridap/Gridap.jl/pull/1380).
 
 ## [0.20.12] - 2026-12-01
 
