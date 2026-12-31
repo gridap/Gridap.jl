@@ -71,6 +71,15 @@ function allocate_odeopcache(
   odeop::ODEOpFromTFEOp,
   t::Real, us::Tuple{Vararg{AbstractVector}}
 )
+  used_jacs = ntuple(_ -> true, get_order(odeop) + 1)
+  allocate_odeopcache(odeop, t, us, used_jacs)
+end
+
+function allocate_odeopcache(
+  odeop::ODEOpFromTFEOp,
+  t::Real, us::Tuple{Vararg{AbstractVector}},
+  used_jacs::Tuple{Vararg{Bool}}
+)
   # Allocate FE spaces for derivatives
   order = get_order(odeop)
   Ut = get_trial(odeop.tfeop)
@@ -105,6 +114,7 @@ function allocate_odeopcache(
   # semilinear but not linear, it has only one form but `order+1` jacobians.
   dc = DomainContribution()
   for k in 0:order
+    used_jacs[k+1] || continue
     jac = jacs[k+1]
     dc = dc + jac(t, uh, du, v)
   end
@@ -119,9 +129,13 @@ function allocate_odeopcache(
         jac = jacs[k+1]
         dc = jac(t, uh, du, v)
         matdata = collect_cell_matrix(Ut, V, dc)
-        const_form = copy(J_full)
-        fillstored!(const_form, zero(eltype(const_form)))
-        assemble_matrix_add!(const_form, assembler, matdata)
+        if used_jacs[k+1]
+          const_form = copy(J_full)
+          fillstored!(const_form, zero(eltype(const_form)))
+          assemble_matrix_add!(const_form, assembler, matdata)
+        else
+          const_form = assemble_matrix(assembler, matdata)
+        end
       end
       const_forms = (const_forms..., const_form)
     end
@@ -132,9 +146,13 @@ function allocate_odeopcache(
       jac = jacs[k+1]
       dc = jac(t, uh, du, v)
       matdata = collect_cell_matrix(Ut, V, dc)
-      const_form = copy(J_full)
-      fillstored!(const_form, zero(eltype(const_form)))
-      assemble_matrix_add!(const_form, assembler, matdata)
+      if used_jacs[k+1]
+        const_form = copy(J_full)
+        fillstored!(const_form, zero(eltype(const_form)))
+        assemble_matrix_add!(const_form, assembler, matdata)
+      else
+        const_form = assemble_matrix(assembler, matdata)
+      end
     end
     const_forms = (const_forms..., const_form)
   end
@@ -311,6 +329,15 @@ function Algebra.allocate_jacobian(
   t::Real, us::Tuple{Vararg{AbstractVector}},
   odeopcache
 )
+  used_jacs = ntuple(_ -> true, get_order(odeop) + 1)
+  allocate_jacobian(odeop, t, us, used_jacs, odeopcache)
+end
+
+function Algebra.allocate_jacobian(
+  odeop::ODEOpFromTFEOp,
+  t::Real, us::Tuple{Vararg{AbstractVector}},
+  used_jacs::Tuple{Vararg{Bool}}, odeopcache
+)
   uh = _make_uh_from_us(odeop, us, odeopcache.Us)
   Ut = evaluate(get_trial(odeop.tfeop), nothing)
   du = get_trial_fe_basis(Ut)
@@ -321,6 +348,7 @@ function Algebra.allocate_jacobian(
   jacs = get_jacs(odeop.tfeop)
   dc = DomainContribution()
   for k in 0:get_order(odeop.tfeop)
+    used_jacs[k+1] || continue
     jac = jacs[k+1]
     dc = dc + jac(t, uh, du, v)
   end

@@ -226,16 +226,30 @@ end
 """
     allocate_odeopcache(
       odeop::ODEOperator,
-      t::Real, us::Tuple{Vararg{AbstractVector}}, args...
+      t::Real, us::Tuple{Vararg{AbstractVector}}
+    ) -> CacheType
+    allocate_odeopcache(
+      odeop::ODEOperator,
+      t::Real, us::Tuple{Vararg{AbstractVector}},
+      used_jacs::Tuple{Vararg{Bool}}
     ) -> CacheType
 
-Allocate the cache required by the `ODEOperator`.
+Allocate the cache required by the `ODEOperator`. `used_jacs[k+1]` indicates if space should
+be allocated for the `k`-th order time derivative.
 """
 function allocate_odeopcache(
   odeop::ODEOperator,
-  t::Real, us::Tuple{Vararg{AbstractVector}}, args...
+  t::Real, us::Tuple{Vararg{AbstractVector}}
 )
   nothing
+end
+
+function allocate_odeopcache(
+  odeop::ODEOperator,
+  t::Real, us::Tuple{Vararg{AbstractVector}},
+  used_jacs::Tuple{Vararg{Bool}}
+)
+  allocate_odeopcache(odeop, t, us)
 end
 
 """
@@ -307,8 +321,14 @@ end
       t::Real, us::Tuple{Vararg{AbstractVector}},
       odeopcache
     ) -> AbstractMatrix
+    allocate_jacobian(
+      odeop::ODEOperator,
+      t::Real, us::Tuple{Vararg{AbstractVector}},
+      used_jacs::Tuple{Vararg{Bool}}, odeopcache
+    ) -> AbstractMatrix
 
-Allocate a jacobian matrix for the `ODEOperator`.
+Allocate a jacobian matrix for the `ODEOperator`. `used_jacs[k+1]` indicates if space should
+be allocated for the `k`-th order time derivative.
 """
 function Algebra.allocate_jacobian(
   odeop::ODEOperator,
@@ -316,6 +336,14 @@ function Algebra.allocate_jacobian(
   odeopcache
 )
   @abstractmethod
+end
+
+function Algebra.allocate_jacobian(
+  odeop::ODEOperator,
+  t::Real, us::Tuple{Vararg{AbstractVector}},
+  used_jacs::Tuple{Vararg{Bool}}, odeopcache
+)
+  allocate_jacobian(odeop, t, us, odeopcache)
 end
 
 const jacobian_weights_order_msg = """
@@ -470,12 +498,23 @@ end
 
 function allocate_odeopcache(
   odeop::IMEXODEOperator,
-  t::Real, us::Tuple{Vararg{AbstractVector}}, args...
+  t::Real, us::Tuple{Vararg{AbstractVector}}
+)
+  used_jacs = ntuple(_ -> true, get_order(odeop) + 1)
+  allocate_odeopcache(odeop, t, us, used_jacs)
+end
+
+function allocate_odeopcache(
+  odeop::IMEXODEOperator,
+  t::Real, us::Tuple{Vararg{AbstractVector}},
+  used_jacs::Tuple{Vararg{Bool}}
 )
   im_us, ex_us = us, ntuple(i -> us[i], length(us) - 1)
+  im_used_jacs = used_jacs
+  ex_used_jacs = ntuple(i -> used_jacs[i], length(used_jacs) - 1)
   im_odeop, ex_odeop = get_imex_operators(odeop)
-  im_odeopcache = allocate_odeopcache(im_odeop, t, im_us, args...)
-  ex_odeopcache = allocate_odeopcache(ex_odeop, t, ex_us, args...)
+  im_odeopcache = allocate_odeopcache(im_odeop, t, im_us, im_used_jacs)
+  ex_odeopcache = allocate_odeopcache(ex_odeop, t, ex_us, ex_used_jacs)
   (im_odeopcache, ex_odeopcache)
 end
 
@@ -522,7 +561,19 @@ function Algebra.allocate_jacobian(
   t::Real, us::Tuple{Vararg{AbstractVector}},
   odeopcache
 )
+  used_jacs = ntuple(_ -> true, get_order(odeop) + 1)
+  allocate_jacobian(odeop, t, us, used_jacs, odeopcache)
+end
+
+function Algebra.allocate_jacobian(
+  odeop::IMEXODEOperator,
+  t::Real, us::Tuple{Vararg{AbstractVector}},
+  used_jacs::Tuple{Vararg{Bool}},
+  odeopcache
+)
   im_us, ex_us = us, ntuple(i -> us[i], length(us) - 1)
+  im_used_jacs = used_jacs
+  ex_used_jacs = ntuple(i -> used_jacs[i], length(used_jacs) - 1)
   im_odeop, ex_odeop = get_imex_operators(odeop)
   im_odeopcache, ex_odeopcache = odeopcache
 
@@ -547,6 +598,7 @@ function Algebra.allocate_jacobian(
     uh = _make_uh_from_us(im_odeop, us, im_odeopcache.Us)
     jacs = get_jacs(im_odeop.tfeop)
     for k in 0:get_order(im_odeop.tfeop)
+      im_used_jacs[k+1] || continue
       jac = jacs[k+1]
       dc = dc + jac(t, uh, du, v)
     end
@@ -555,6 +607,7 @@ function Algebra.allocate_jacobian(
     uh = _make_uh_from_us(ex_odeop, us, ex_odeopcache.Us)
     jacs = get_jacs(ex_odeop.tfeop)
     for k in 0:get_order(ex_odeop.tfeop)
+      ex_used_jacs[k+1] || continue
       jac = jacs[k+1]
       dc = dc + jac(t, uh, du, v)
     end
@@ -562,8 +615,8 @@ function Algebra.allocate_jacobian(
     matdata = collect_cell_matrix(Ut, V, dc)
     allocate_matrix(assembler, matdata)
   else
-    im_jac = allocate_jacobian(im_odeop, t, im_us, im_odeopcache)
-    ex_jac = allocate_jacobian(ex_odeop, t, ex_us, ex_odeopcache)
+    im_jac = allocate_jacobian(im_odeop, t, im_us, im_used_jacs, im_odeopcache)
+    ex_jac = allocate_jacobian(ex_odeop, t, ex_us, ex_used_jacs, ex_odeopcache)
     try
       axpy_entries!(1, ex_jac, im_jac)
     catch
