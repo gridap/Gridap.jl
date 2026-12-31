@@ -89,12 +89,15 @@ for op in (:+,:-)
     # quickly (3^4 = 81 in 3D): unroll with `ntuple` instead.
     function ($op)(a::V) where V<:MultiValue
       L = num_indep_components(V)
-      V(ntuple(i -> ($op)(indep_comp_getindex(a,i)), Val(L)))
+      ca = get_indep_components(a)
+      V(ntuple(i -> ($op)(ca[i]), Val(L)))
     end
 
     function ($op)(a::V, b::V) where V<:MultiValue
       L = num_indep_components(V)
-      V(ntuple(i -> ($op)(indep_comp_getindex(a,i), indep_comp_getindex(b,i)), Val(L)))
+      ca = get_indep_components(a)
+      cb = get_indep_components(b)
+      V(ntuple(i -> ($op)(ca[i], cb[i]), Val(L)))
     end
   end
 end
