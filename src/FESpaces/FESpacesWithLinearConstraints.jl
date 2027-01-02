@@ -524,6 +524,12 @@ struct LinearConstraintsMap{A,B} <: Map
   n_fdofs::Int
 end
 
+function return_value(k::LinearConstraintsMap,lmdof_to_mdof,ldof_to_dof,mat)
+  n_lmdofs = length(lmdof_to_mdof)
+  n_ludofs = size(mat,2)
+  zeros(n_lmdofs,n_ludofs)
+end
+
 function return_cache(k::LinearConstraintsMap,lmdof_to_mdof,ldof_to_dof,mat)
   n_lmdofs = length(lmdof_to_mdof)
   n_ldofs = length(ldof_to_dof)
